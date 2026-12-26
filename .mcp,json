@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "pr-review": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/devRenanPaulino/mcp-pr-review",
+        "pr-review-mcp"
+      ],
+      "env": {
+        "GITHUB_TOKEN": "${GITHUB_TOKEN}"
+      }
+    }
+  }
+}

@@ -54,3 +54,33 @@ def test_close_repository_deletes_the_workspace(cloned):
 def test_close_repository_rejects_unknown_id():
     with pytest.raises(ValueError):
         repository.close_repository("nao-existe")
+
+
+def test_open_repository_rejects_when_the_limit_is_reached(cloned):
+    try:
+        for _ in range(repository.MAX_OPEN_PROJECTS):
+            repository.open_repository(URL)
+
+        with pytest.raises(ValueError, match="Limite"):
+            repository.open_repository(URL)
+    finally:
+        repository.close_all_repositories()
+
+
+def test_failed_clone_does_not_use_a_slot(monkeypatch):
+    def failing_clone(url, destination, timeout=120):
+        raise GitError("falhou")
+
+    monkeypatch.setattr(repository, "clone_repository", failing_clone)
+
+    for _ in range(repository.MAX_OPEN_PROJECTS + 1):
+        with pytest.raises(GitError):
+            repository.open_repository(URL)
+
+
+def test_close_all_repositories_deletes_every_workspace(cloned):
+    paths = [repository.open_repository(URL).path for _ in range(2)]
+
+    repository.close_all_repositories()
+
+    assert not any(path.exists() for path in paths)

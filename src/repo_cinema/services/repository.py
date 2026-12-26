@@ -1,3 +1,5 @@
+import contextlib
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
@@ -14,17 +16,26 @@ class Project:
     path: Path
 
 
+MAX_OPEN_PROJECTS = 5
+
 _projects: dict[str, Project] = {}
+# as tools rodam em threads: cada vaga é reservada antes de clonar
+_slots = threading.BoundedSemaphore(MAX_OPEN_PROJECTS)
 
 
 def open_repository(url: str) -> Project:
     repo = RepoUrl.parse(url)
-    path = workspace.create_workspace()
+
+    if not _slots.acquire(blocking=False):
+        raise ValueError(
+            f"Limite de {MAX_OPEN_PROJECTS} projetos abertos. "
+            "Feche um com close_repository."
+        )
 
     try:
-        clone_repository(repo.clone_url, path)
+        path = _clone_into_workspace(repo)
     except Exception:
-        workspace.remove_workspace(path)
+        _slots.release()
         raise
 
     project = Project(
@@ -41,4 +52,26 @@ def close_repository(project_id: str) -> None:
     if project is None:
         raise ValueError(f"Projeto não encontrado: {project_id}")
 
-    workspace.remove_workspace(project.path)
+    try:
+        workspace.remove_workspace(project.path)
+    finally:
+        _slots.release()
+
+
+def close_all_repositories() -> None:
+    for project_id in list(_projects):
+        # uma pasta travada não pode impedir a limpeza das outras
+        with contextlib.suppress(OSError, ValueError):
+            close_repository(project_id)
+
+
+def _clone_into_workspace(repo: RepoUrl) -> Path:
+    path = workspace.create_workspace()
+
+    try:
+        clone_repository(repo.clone_url, path)
+    except Exception:
+        workspace.remove_workspace(path)
+        raise
+
+    return path

@@ -1,5 +1,6 @@
 from mcp.server.mcpserver import MCPServer
 
+from repo_cinema.services.repository import close_all_repositories
 from repo_cinema.tools.repository import close_repository, open_repository
 
 mcp = MCPServer("repo-cinema")
@@ -8,7 +9,10 @@ mcp.tool()(close_repository)
 
 
 def main() -> None:
-    mcp.run()
+    try:
+        mcp.run()
+    finally:
+        close_all_repositories()
 
 
 if __name__ == "__main__":

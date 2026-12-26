@@ -75,6 +75,12 @@ Os testes ficam em `tests/`, separados por camada.
 - **Clone:** raso (`--depth 1`), sem links simbólicos, sem baixar arquivos do Git LFS e com tempo limite.
 - **Conteúdo:** o motor não executa nada do repositório analisado. Quem abrir a pasta e rodar o projeto por fora não está protegido.
 
+## Limites atuais
+
+- No máximo 5 projetos abertos ao mesmo tempo. As pastas temporárias são apagadas quando o servidor encerra normalmente, mas podem sobrar se o processo for morto.
+- O tamanho do repositório ainda não é limitado. Há apenas o clone raso e o tempo limite de 120 segundos.
+- Subgrupos do GitLab (`grupo/subgrupo/projeto`) ainda não são aceitos.
+
 ## Tecnologias
 
 | Parte | Escolha |

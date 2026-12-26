@@ -13,7 +13,8 @@ def create_workspace() -> Path:
 
 
 def _on_rm_error(func: Callable[..., Any], path: str, exc: BaseException) -> None:
-    os.chmod(path, stat.S_IWRITE)
+    # soma a permissão de escrita sem apagar as que já existem
+    os.chmod(path, os.stat(path).st_mode | stat.S_IWRITE)
     func(path)
 
 

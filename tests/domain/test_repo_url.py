@@ -42,3 +42,30 @@ def test_parse_rejects_invalid_urls(url):
 def test_constructor_rejects_unknown_host():
     with pytest.raises(ValueError):
         RepoUrl("outro.com", "dono", "projeto")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/dono/..",
+        "https://github.com/../projeto",
+        "https://github.com/dono/.git",
+        "https://github.com/dono/projeto?x=1",
+        "https://github.com/dono/projeto#frag",
+    ],
+)
+def test_parse_rejects_malicious_segments_query_and_fragment(url):
+    with pytest.raises(ValueError):
+        RepoUrl.parse(url)
+
+
+def test_allowed_hosts_can_be_extended_by_environment(monkeypatch):
+    monkeypatch.setenv("ALLOWED_GIT_HOSTS", " Git.Empresa.com , ,")
+
+    repo = RepoUrl.parse("https://git.empresa.com/dono/projeto")
+
+    assert repo.host == "git.empresa.com"
+    # os hosts padrão continuam valendo
+    assert RepoUrl.parse("https://github.com/dono/projeto")
+    with pytest.raises(ValueError):
+        RepoUrl.parse("https://outro.com/dono/projeto")

@@ -2,7 +2,9 @@ import asyncio
 
 from mcp import Client
 
+from repo_cinema import server
 from repo_cinema.server import mcp
+from repo_cinema.services import repository
 
 
 def call(tool, arguments):
@@ -34,3 +36,17 @@ def test_close_repository_returns_an_error_for_an_unknown_id():
     result = call("close_repository", {"project_id": "nao-existe"})
 
     assert result.is_error
+
+
+def test_server_removes_open_workspaces_when_it_stops(monkeypatch):
+    monkeypatch.setattr(repository, "clone_repository", lambda url, destination: None)
+    opened = []
+
+    def run_and_stop():
+        opened.append(repository.open_repository("https://github.com/dono/projeto"))
+
+    monkeypatch.setattr(server.mcp, "run", run_and_stop)
+
+    server.main()
+
+    assert not opened[0].path.exists()

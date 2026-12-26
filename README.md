@@ -2,7 +2,7 @@
 
 Transforma um repositório de código em um vídeo curto que explica a arquitetura do sistema.
 
-> **Status:** em construção. Já funcionam a validação da URL, a pasta temporária e o clone. A tool MCP ainda não foi implementada.
+> **Status:** em construção. Já funcionam a validação da URL, a pasta temporária e o clone. O servidor MCP já abre e fecha repositórios. O mapeamento e o vídeo ainda não foram implementados.
 
 ## A ideia
 
@@ -59,9 +59,9 @@ server.py  ->  tools  ->  services  ->  domain e infra
 
 | Caminho em `src/repo_cinema/` | Responsabilidade | Situação |
 |---|---|---|
-| `server.py` | Cria o servidor MCP e registra as tools | planejado |
-| `tools/repository.py` | Tools que a LLM chama para abrir o repositório | planejado |
-| `services/repository.py` | Junta os passos: validar a URL, clonar e guardar o projeto em memória | planejado |
+| `server.py` | Cria o servidor MCP e registra as tools | pronto |
+| `tools/repository.py` | Tools que a LLM chama para abrir o repositório | pronto |
+| `services/repository.py` | Junta os passos: validar a URL, clonar e guardar o projeto em memória | pronto |
 | `domain/repo_url.py` | `RepoUrl`: só existe se a URL for válida | pronto |
 | `infra/workspace.py` | Cria e remove a pasta temporária | pronto |
 | `infra/git.py` | Único arquivo que executa o Git | pronto |
@@ -104,6 +104,10 @@ Depois de clonar o repositório, dentro da pasta:
 uv sync
 uv run repo-cinema
 ```
+
+O último comando inicia o servidor MCP e fica esperando uma ferramenta se conectar. Use `Ctrl+C` para sair.
+
+Tools disponíveis: `open_repository` (recebe a URL e devolve `project_id`) e `close_repository` (apaga a pasta temporária).
 
 Testes e padronização:
 

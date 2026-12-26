@@ -1,0 +1,33 @@
+from mcp.server.mcpserver.exceptions import ToolError
+
+from repo_cinema.infra.git import GitError
+from repo_cinema.services import repository as repo_service
+
+
+def open_repository(url: str) -> dict[str, str]:
+    """Clona um repositório Git em uma pasta temporária.
+
+    Devolve o project_id, que as próximas tools usam.
+    """
+    try:
+        project = repo_service.open_repository(url)
+    except (ValueError, GitError) as exc:
+        raise ToolError(str(exc)) from exc
+
+    return {
+        "project_id": project.project_id,
+        "name": project.name,
+    }
+
+
+def close_repository(project_id: str) -> dict[str, str]:
+    """Fecha o projeto, apaga o workspace temporário do disco e libera os recursos."""
+    try:
+        repo_service.close_repository(project_id)
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+
+    return {
+        "status": "closed",
+        "project_id": project_id,
+    }

@@ -78,8 +78,7 @@ class RepoUrl:
             owner, name = parts
             project = None
 
-        if name.endswith(".git"):
-            name = name[:-4]
+        name = name.removesuffix(".git")
 
         return cls(host=host, owner=owner, name=name, project=project)
 

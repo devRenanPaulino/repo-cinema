@@ -11,6 +11,7 @@ def create_workspace() -> Path:
     raw_path = tempfile.mkdtemp(prefix="repo-cinema-")
     return Path(raw_path)
 
+
 def _on_rm_error(func: Callable[..., Any], path: str, exc: BaseException) -> None:
     os.chmod(path, stat.S_IWRITE)
     func(path)

@@ -1,0 +1,83 @@
+import contextlib
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+from uuid import uuid4
+
+from repo_cinema.domain.repo_url import RepoUrl
+from repo_cinema.infra import workspace
+from repo_cinema.infra.git import clone_repository
+
+
+@dataclass(frozen=True)
+class Project:
+    project_id: str
+    name: str
+    path: Path
+
+
+MAX_OPEN_PROJECTS = 5
+
+_projects: dict[str, Project] = {}
+# as tools rodam em threads: cada vaga é reservada antes de clonar
+_slots = threading.BoundedSemaphore(MAX_OPEN_PROJECTS)
+
+
+def open_repository(url: str) -> Project:
+    repo = RepoUrl.parse(url)
+
+    if not _slots.acquire(blocking=False):
+        raise ValueError(
+            f"Limite de {MAX_OPEN_PROJECTS} projetos abertos. "
+            "Feche um com close_repository."
+        )
+
+    try:
+        path = _clone_into_workspace(repo)
+    except Exception:
+        _slots.release()
+        raise
+
+    project = Project(
+        project_id=uuid4().hex,
+        name=repo.name,
+        path=path,
+    )
+    _projects[project.project_id] = project
+    return project
+
+
+def close_repository(project_id: str) -> None:
+    project = _projects.pop(project_id, None)
+    if project is None:
+        raise ValueError(f"Projeto não encontrado: {project_id}")
+
+    try:
+        workspace.remove_workspace(project.path)
+    except OSError:
+        # devolve o registro para permitir nova tentativa; a vaga segue ocupada
+        _projects[project_id] = project
+        raise
+
+    _slots.release()
+
+
+def close_all_repositories() -> None:
+    for project_id in list(_projects):
+        # uma pasta travada não pode impedir a limpeza das outras
+        with contextlib.suppress(OSError, ValueError):
+            close_repository(project_id)
+
+
+def _clone_into_workspace(repo: RepoUrl) -> Path:
+    path = workspace.create_workspace()
+
+    try:
+        clone_repository(repo.clone_url, path)
+    except Exception:
+        # uma falha na limpeza não pode esconder o erro original do clone
+        with contextlib.suppress(OSError):
+            workspace.remove_workspace(path)
+        raise
+
+    return path

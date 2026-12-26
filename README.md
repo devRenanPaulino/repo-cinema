@@ -2,7 +2,7 @@
 
 Transforma um repositório de código em um vídeo curto que explica a arquitetura do sistema.
 
-> **Status:** em construção. O ambiente está sendo preparado e o motor ainda não foi implementado.
+> **Status:** em construção. Já funcionam a validação da URL, a pasta temporária e o clone. O servidor MCP já abre e fecha repositórios. O mapeamento e o vídeo ainda não foram implementados.
 
 ## A ideia
 
@@ -49,6 +49,38 @@ URL ou pasta
 
 O MCP é a porta de entrada. A lógica fica no motor, separada, para poder ser testada sem um chat e usada por outras interfaces no futuro.
 
+## Arquitetura
+
+O código é dividido em camadas. Cada uma só chama as que estão abaixo dela.
+
+```
+server.py  ->  tools  ->  services  ->  domain e infra
+```
+
+| Caminho em `src/repo_cinema/` | Responsabilidade | Situação |
+|---|---|---|
+| `server.py` | Cria o servidor MCP e registra as tools | pronto |
+| `tools/repository.py` | Tools que a LLM chama para abrir o repositório | pronto |
+| `services/repository.py` | Junta os passos: validar a URL, clonar e guardar o projeto em memória | pronto |
+| `domain/repo_url.py` | `RepoUrl`: só existe se a URL for válida | pronto |
+| `infra/workspace.py` | Cria e remove a pasta temporária | pronto |
+| `infra/git.py` | Único arquivo que executa o Git | pronto |
+
+Os testes ficam em `tests/`, separados por camada.
+
+## Segurança
+
+- **URL:** só `https`, de hosts permitidos, sem usuário ou senha. A variável `ALLOWED_GIT_HOSTS` acrescenta outros hosts.
+- **Comando:** o Git recebe uma lista de argumentos, sem shell, o que evita injeção de comandos.
+- **Clone:** raso (`--depth 1`), sem links simbólicos, sem baixar arquivos do Git LFS e com tempo limite.
+- **Conteúdo:** o motor não executa nada do repositório analisado. Quem abrir a pasta e rodar o projeto por fora não está protegido.
+
+## Limites atuais
+
+- No máximo 5 projetos abertos ao mesmo tempo. As pastas temporárias são apagadas quando o servidor encerra normalmente, mas podem sobrar se o processo for morto.
+- O tamanho do repositório ainda não é limitado. Há apenas o clone raso e o tempo limite de 120 segundos.
+- Subgrupos do GitLab (`grupo/subgrupo/projeto`) ainda não são aceitos.
+
 ## Tecnologias
 
 | Parte | Escolha |
@@ -78,6 +110,10 @@ Depois de clonar o repositório, dentro da pasta:
 uv sync
 uv run repo-cinema
 ```
+
+O último comando inicia o servidor MCP e fica esperando uma ferramenta se conectar. Use `Ctrl+C` para sair.
+
+Tools disponíveis: `open_repository` (recebe a URL e devolve `project_id`) e `close_repository` (apaga a pasta temporária).
 
 Testes e padronização:
 

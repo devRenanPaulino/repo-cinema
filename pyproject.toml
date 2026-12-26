@@ -1,7 +1,7 @@
 [project]
 name = "repo-cinema"
 version = "0.1.0"
-description = "Add your description here"
+description = "Turns a code repository into a short video that explains its architecture"
 readme = "README.md"
 authors = [
     { name = "devRenanPaulino", email = "dev.renanpaulino@gmail.com" }
@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.scripts]
-repo-cinema = "repo_cinema:main"
+repo-cinema = "repo_cinema.server:main"
 
 [build-system]
 requires = ["uv_build>=0.14.0,<0.15.0"]
@@ -24,3 +24,6 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

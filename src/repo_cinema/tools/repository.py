@@ -13,6 +13,9 @@ def open_repository(url: str) -> dict[str, str]:
         project = repo_service.open_repository(url)
     except (ValueError, GitError) as exc:
         raise ToolError(str(exc)) from exc
+    except OSError as exc:
+        # sem str(exc): a mensagem do sistema traz caminhos locais
+        raise ToolError("Falha ao preparar a pasta temporária.") from exc
 
     return {
         "project_id": project.project_id,
@@ -26,6 +29,11 @@ def close_repository(project_id: str) -> dict[str, str]:
         repo_service.close_repository(project_id)
     except ValueError as exc:
         raise ToolError(str(exc)) from exc
+    except OSError as exc:
+        raise ToolError(
+            "Não foi possível apagar a pasta temporária. "
+            "Feche os programas que a usam e tente close_repository de novo."
+        ) from exc
 
     return {
         "status": "closed",

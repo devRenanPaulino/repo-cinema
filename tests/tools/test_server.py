@@ -50,3 +50,16 @@ def test_server_removes_open_workspaces_when_it_stops(monkeypatch):
     server.main()
 
     assert not opened[0].path.exists()
+
+
+def test_close_repository_error_does_not_leak_local_paths(monkeypatch):
+    def locked(project_id):
+        raise PermissionError(13, "em uso", "C:/Users/segredo/arquivo")
+
+    monkeypatch.setattr(repository, "close_repository", locked)
+
+    result = call("close_repository", {"project_id": "x"})
+
+    assert result.is_error
+    assert "segredo" not in result.content[0].text
+    assert "tente close_repository de novo" in result.content[0].text

@@ -84,3 +84,19 @@ def test_close_all_repositories_deletes_every_workspace(cloned):
     repository.close_all_repositories()
 
     assert not any(path.exists() for path in paths)
+
+
+def test_close_repository_can_be_retried_when_removal_fails(cloned, monkeypatch):
+    project = repository.open_repository(URL)
+
+    def locked(path):
+        raise PermissionError("arquivo em uso")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(repository.workspace, "remove_workspace", locked)
+        with pytest.raises(OSError):
+            repository.close_repository(project.project_id)
+
+    repository.close_repository(project.project_id)
+
+    assert not project.path.exists()

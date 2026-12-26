@@ -54,8 +54,12 @@ def close_repository(project_id: str) -> None:
 
     try:
         workspace.remove_workspace(project.path)
-    finally:
-        _slots.release()
+    except OSError:
+        # devolve o registro para permitir nova tentativa; a vaga segue ocupada
+        _projects[project_id] = project
+        raise
+
+    _slots.release()
 
 
 def close_all_repositories() -> None:
@@ -71,7 +75,9 @@ def _clone_into_workspace(repo: RepoUrl) -> Path:
     try:
         clone_repository(repo.clone_url, path)
     except Exception:
-        workspace.remove_workspace(path)
+        # uma falha na limpeza não pode esconder o erro original do clone
+        with contextlib.suppress(OSError):
+            workspace.remove_workspace(path)
         raise
 
     return path

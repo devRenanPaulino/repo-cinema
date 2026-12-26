@@ -2,7 +2,7 @@
 
 Transforma um repositório de código em um vídeo curto que explica a arquitetura do sistema.
 
-> **Status:** em construção. O ambiente está sendo preparado e o motor ainda não foi implementado.
+> **Status:** em construção. Já funcionam a validação da URL, a pasta temporária e o clone. A tool MCP ainda não foi implementada.
 
 ## A ideia
 
@@ -48,6 +48,32 @@ URL ou pasta
 ```
 
 O MCP é a porta de entrada. A lógica fica no motor, separada, para poder ser testada sem um chat e usada por outras interfaces no futuro.
+
+## Arquitetura
+
+O código é dividido em camadas. Cada uma só chama as que estão abaixo dela.
+
+```
+server.py  ->  tools  ->  services  ->  domain e infra
+```
+
+| Caminho em `src/repo_cinema/` | Responsabilidade | Situação |
+|---|---|---|
+| `server.py` | Cria o servidor MCP e registra as tools | planejado |
+| `tools/repository.py` | Tools que a LLM chama para abrir o repositório | planejado |
+| `services/repository.py` | Junta os passos: validar a URL, clonar e guardar o projeto em memória | planejado |
+| `domain/repo_url.py` | `RepoUrl`: só existe se a URL for válida | pronto |
+| `infra/workspace.py` | Cria e remove a pasta temporária | pronto |
+| `infra/git.py` | Único arquivo que executa o Git | pronto |
+
+Os testes ficam em `tests/`, separados por camada.
+
+## Segurança
+
+- **URL:** só `https`, de hosts permitidos, sem usuário ou senha. A variável `ALLOWED_GIT_HOSTS` acrescenta outros hosts.
+- **Comando:** o Git recebe uma lista de argumentos, sem shell, o que evita injeção de comandos.
+- **Clone:** raso (`--depth 1`), sem links simbólicos, sem baixar arquivos do Git LFS e com tempo limite.
+- **Conteúdo:** o motor não executa nada do repositório analisado. Quem abrir a pasta e rodar o projeto por fora não está protegido.
 
 ## Tecnologias
 

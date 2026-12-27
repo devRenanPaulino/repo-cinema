@@ -24,6 +24,10 @@ from repo_cinema.domain.file_rules import Role, role_of, should_include
         "terraform.tfstate.backup",
         ".aws/credentials",
         "service-account.json",
+        "gcp-service-account.json",
+        "serviceAccountKey.json",
+        "my-project-firebase-adminsdk-abc.json",
+        "client_secret_123.json",
         ".htpasswd",
     ],
 )
@@ -32,7 +36,16 @@ def test_secrets_and_noise_are_left_out(path):
 
 
 @pytest.mark.parametrize(
-    "path", [".env.example", "example.env", "src/app.py", "Dockerfile"]
+    "path",
+    [
+        ".env.example",
+        "example.env",
+        "prod.env.example",
+        "src/config/load.env.ts",
+        "app/config.env.js",
+        "src/app.py",
+        "Dockerfile",
+    ],
 )
 def test_project_files_are_included(path):
     assert should_include(PurePosixPath(path))

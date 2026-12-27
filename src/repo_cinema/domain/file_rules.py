@@ -68,6 +68,15 @@ _SECRET_NAMES = frozenset(
 _SECRET_SUFFIXES = frozenset(
     {".jks", ".key", ".keystore", ".p12", ".pem", ".pfx", ".tfstate", ".tfvars"}
 )
+_TEMPLATE_ENDINGS = (".example", ".sample", ".template")
+# palavras que aparecem em chaves de conta de serviço (Google, Firebase, OAuth)
+_SERVICE_KEY_WORDS = (
+    "service-account",
+    "service_account",
+    "serviceaccount",
+    "firebase-adminsdk",
+    "client_secret",
+)
 _ENV_TEMPLATES = frozenset(
     {
         ".env.example",
@@ -216,15 +225,25 @@ def is_secret(path: PurePosixPath) -> bool:
     if name in _ENV_TEMPLATES:
         return False
 
-    # .env, prod.env, .envrc, config/app.env ...
-    if name.startswith(".env") or name.endswith(".env") or ".env." in name:
+    # prod.env.example é modelo, mesmo sem estar na lista
+    if ".env" in name and name.endswith(_TEMPLATE_ENDINGS):
+        return False
+
+    # .env, .envrc, prod.env, config/app.env
+    if name.startswith(".env") or name.endswith(".env"):
+        return True
+
+    # config.env.production é segredo; load.env.ts é código e fica
+    if ".env." in name and language_of(path) == "Outros":
         return True
 
     # terraform.tfstate e terraform.tfstate.backup
     if ".tfstate" in name:
         return True
 
-    if name.startswith("service-account") and name.endswith(".json"):
+    if path.suffix.lower() == ".json" and any(
+        word in name for word in _SERVICE_KEY_WORDS
+    ):
         return True
 
     if path.as_posix().lower().endswith(".aws/credentials"):

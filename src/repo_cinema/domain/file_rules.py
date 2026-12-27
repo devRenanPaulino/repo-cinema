@@ -77,6 +77,10 @@ _SERVICE_KEY_WORDS = (
     "firebase-adminsdk",
     "client_secret",
 )
+# lista fechada: JSON, YAML, TOML, XML e Shell costumam guardar valores de ambiente
+_SOURCE_SUFFIXES = frozenset(
+    {".cs", ".go", ".java", ".js", ".jsx", ".kt", ".py", ".rs", ".ts", ".tsx"}
+)
 _ENV_TEMPLATES = frozenset(
     {
         ".env.example",
@@ -233,8 +237,8 @@ def is_secret(path: PurePosixPath) -> bool:
     if name.startswith(".env") or name.endswith(".env"):
         return True
 
-    # config.env.production é segredo; load.env.ts é código e fica
-    if ".env." in name and language_of(path) == "Outros":
+    # prod.env.json e config.env.sh são segredo; load.env.ts é código e fica
+    if ".env." in name and path.suffix.lower() not in _SOURCE_SUFFIXES:
         return True
 
     # terraform.tfstate e terraform.tfstate.backup

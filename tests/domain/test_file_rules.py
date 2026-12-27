@@ -28,6 +28,11 @@ from repo_cinema.domain.file_rules import Role, role_of, should_include
         "serviceAccountKey.json",
         "my-project-firebase-adminsdk-abc.json",
         "client_secret_123.json",
+        "prod.env.json",
+        "config.env.yaml",
+        "app.env.yml",
+        "secrets.env.toml",
+        "prod.env.sh",
         ".htpasswd",
     ],
 )

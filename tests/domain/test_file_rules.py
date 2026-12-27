@@ -62,6 +62,8 @@ def test_project_files_are_included(path):
         ("README.md", Role.DOCS),
         ("backend/pyproject.toml", Role.MANIFEST),
         ("src/main.py", Role.ENTRY_POINT),
+        ("src/main.tsx", Role.ENTRY_POINT),
+        ("src/components/Sidebar/Main.tsx", Role.SOURCE),
         ("src/index.ts", Role.ENTRY_POINT),
         ("src/a/b/index.ts", Role.SOURCE),
         ("src/routes/orders.py", Role.INPUT_LAYER),

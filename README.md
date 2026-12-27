@@ -62,6 +62,12 @@ server.py  ->  tools  ->  services  ->  domain e infra
 | `server.py` | Cria o servidor MCP e registra as tools | pronto |
 | `tools/repository.py` | Tools que a LLM chama para abrir o repositório | pronto |
 | `services/repository.py` | Junta os passos: validar a URL, clonar e guardar o projeto em memória | pronto |
+| `prompts.py` | Roteiro de investigação (`explain_architecture`) | pronto |
+| `tools/architecture.py` | Tools `analyze_architecture` e `validate_analysis` | pronto |
+| `services/architecture.py` | Reúne os fatos e valida a análise | pronto |
+| `domain/facts.py` | Imports, tabelas, serviços e variáveis, sem IA | pronto |
+| `domain/analysis.py` | O que a análise precisa responder | pronto |
+| `domain/report.py` | Gera o relatório com o diagrama | pronto |
 | `tools/symbols.py` | Tools `list_symbols` e `list_routes` | pronto |
 | `services/symbols.py` | Símbolos de um arquivo e rotas do projeto | pronto |
 | `infra/code_parser.py` | Único módulo que usa o Tree-sitter | pronto |
@@ -88,7 +94,9 @@ Os testes ficam em `tests/`, separados por camada.
 
 - No máximo 5 projetos abertos ao mesmo tempo. As pastas temporárias são apagadas quando o servidor encerra normalmente, mas podem sobrar se o processo for morto.
 - O tamanho do repositório ainda não é limitado. Há apenas o clone raso e o tempo limite de 120 segundos.
-- Símbolos e rotas só em Python, JavaScript, TypeScript, Java e C#. O prefixo de classe ou roteador não é somado à rota. Caminho escrito em constante fica vazio ou a rota não aparece.
+- Símbolos e rotas só em Python, JavaScript, TypeScript, Java e C#. O prefixo da rota só é somado quando está no mesmo arquivo. Caminho escrito em constante fica vazio ou a rota não aparece.
+- Os fatos vêm de padrões de texto e são aproximados. Dependências não são calculadas para C# e Go.
+- O validador confere se a prova existe e foi lida, não se ela sustenta a frase.
 - A importância dos arquivos é estimada só pelo nome e pela pasta.
 - O filtro de segredos olha o nome do arquivo. Uma senha escrita dentro do código ainda chega à LLM.
 - O mapa vai até 20 mil arquivos, e arquivos acima de 2 MB são listados, mas não lidos.
@@ -126,7 +134,13 @@ uv run repo-cinema
 
 O último comando inicia o servidor MCP e fica esperando uma ferramenta se conectar. Use `Ctrl+C` para sair.
 
-Tools disponíveis: `open_repository` (recebe a URL e devolve `project_id`), `map_repository` (lista os arquivos por importância), `read_file` (devolve um arquivo com linhas numeradas), `list_symbols` (classes e funções de um arquivo), `list_routes` (rotas HTTP do projeto) e `close_repository` (apaga a pasta temporária).
+Tools disponíveis: `open_repository` (recebe a URL e devolve `project_id`), `map_repository` (lista os arquivos por importância), `read_file` (devolve um arquivo com linhas numeradas), `list_symbols` (classes e funções de um arquivo), `list_routes` (rotas HTTP do projeto), `analyze_architecture` (fatos do repositório), `validate_analysis` (confere a análise e monta o relatório) e `close_repository` (apaga a pasta temporária).
+
+No cliente, use o prompt `explain_architecture` com a URL. No Claude Code:
+
+```
+/mcp__repo-cinema__explain_architecture https://github.com/dono/projeto
+```
 
 Testes e padronização:
 

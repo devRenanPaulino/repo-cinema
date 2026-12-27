@@ -1,6 +1,7 @@
 """Único módulo que usa o Tree-sitter. Ele só monta a árvore do código, sem executá-lo."""
 
 from collections.abc import Iterator
+from dataclasses import replace
 
 import tree_sitter_c_sharp
 import tree_sitter_java
@@ -92,18 +93,119 @@ def parse(suffix: str, source: str) -> tuple[list[Symbol], list[Route]]:
     symbols: list[Symbol] = []
     routes: list[Route] = []
 
+    # prefixo declarado no roteador (Python) ou na classe (Java, C#, NestJS)
+    routers = _router_prefixes(tree.root_node) if language is _PYTHON else {}
+    classes: list[tuple[int, int, str]] = []
+    class_markers: set[int] = set()
+
     for node, in_class in _walk(tree.root_node):
+        if node.type == "class_declaration" and language is not _PYTHON:
+            for marker, prefix in _class_markers(node, language):
+                classes.append((node.start_point.row, node.end_point.row, prefix))
+                class_markers.add(marker.id)
+
         symbol = _symbol_of(node, in_class)
         if symbol is not None:
             symbols.append(symbol)
 
-        route = _route_of(node, language)
+        route = None if node.id in class_markers else _route_of(node, language)
         if route is not None:
-            routes.append(route)
+            prefix = _router_prefix(node, routers)
+            for first, last, class_prefix in classes:
+                # em C#, um caminho com "/" na frente ignora o da classe
+                absolute = language is _CSHARP and route.path.startswith(("/", "~/"))
+                if first < route.line <= last + 1 and not absolute:
+                    prefix = class_prefix
+            routes.append(replace(route, path=_join(prefix, route.path)))
 
     # numa rota encadeada a árvore é visitada de trás para frente
     routes.sort(key=lambda route: route.line)
     return symbols, routes
+
+
+def _router_prefixes(root: Node) -> dict[str, str]:
+    # router = APIRouter(prefix="/users") ou bp = Blueprint(..., url_prefix="/x")
+    prefixes: dict[str, str] = {}
+
+    for node, _ in _walk(root):
+        if node.type != "assignment":
+            continue
+
+        value = node.child_by_field_name("right")
+        if value is None or value.type != "call":
+            continue
+
+        arguments = value.child_by_field_name("arguments")
+        if arguments is None:
+            continue
+
+        prefix = _keyword(arguments, "prefix") or _keyword(arguments, "url_prefix")
+        if prefix is not None:
+            prefixes[_text(node.child_by_field_name("left"))] = _literal(prefix)
+
+    return prefixes
+
+
+def _router_prefix(node: Node, routers: dict[str, str]) -> str:
+    if not routers or node.type != "decorator":
+        return ""
+
+    function = node.named_children[0].child_by_field_name("function")
+    if function is None:
+        return ""
+
+    return routers.get(_text(function.child_by_field_name("object")), "")
+
+
+def _class_markers(node: Node, language: Language) -> Iterator[tuple[Node, str]]:
+    """Anotações da própria classe que definem o começo das rotas."""
+    if language is _JAVA:
+        for child in node.named_children:
+            if child.type != "modifiers":
+                continue
+            for marker in child.named_children:
+                if (
+                    marker.type == "annotation"
+                    and _text(marker.child_by_field_name("name")) == "RequestMapping"
+                ):
+                    yield marker, _java_path(marker)
+
+    elif language is _CSHARP:
+        name = _text(node.child_by_field_name("name")).removesuffix("Controller")
+        for child in node.named_children:
+            if child.type != "attribute_list":
+                continue
+            for marker in child.named_children:
+                if _text(marker.child_by_field_name("name")) == "Route":
+                    path = _attribute_path(marker)
+                    yield marker, path.replace("[controller]", name.lower())
+
+    else:
+        siblings = list(node.named_children)
+        if node.parent is not None and node.parent.type == "export_statement":
+            siblings += node.parent.named_children
+        for marker in siblings:
+            if marker.type != "decorator" or not marker.named_children:
+                continue
+            call = marker.named_children[0]
+            if (
+                call.type == "call_expression"
+                and _text(call.child_by_field_name("function")) == "Controller"
+            ):
+                arguments = call.child_by_field_name("arguments")
+                yield marker, _first_string(arguments) or ""
+
+
+def _join(prefix: str, path: str) -> str:
+    if not prefix.strip("/"):
+        return path
+
+    joined = "/" + prefix.strip("/")
+    if path.strip("/"):
+        joined += "/" + path.strip("/")
+
+    # no FastAPI, "/users/" e "/users" são rotas diferentes
+    return joined + "/" if path.endswith("/") else joined
 
 
 def _walk(root: Node) -> Iterator[tuple[Node, bool]]:

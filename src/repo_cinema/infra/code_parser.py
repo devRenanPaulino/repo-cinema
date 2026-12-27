@@ -80,6 +80,9 @@ _NEST_ROUTES = {
 }
 
 
+MAX_CLASS_PREFIXES = 500
+
+
 def supports(suffix: str) -> bool:
     return suffix.lower() in _GRAMMARS
 
@@ -101,6 +104,9 @@ def parse(suffix: str, source: str) -> tuple[list[Symbol], list[Route]]:
     for node, in_class in _walk(tree.root_node):
         if node.type == "class_declaration" and language is not _PYTHON:
             for marker, prefix in _class_markers(node, language):
+                # cada rota é comparada com todas as classes: a lista tem limite
+                if len(classes) >= MAX_CLASS_PREFIXES:
+                    break
                 classes.append((node.start_point.row, node.end_point.row, prefix))
                 class_markers.add(marker.id)
 

@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from repo_cinema.services import repository, symbols
@@ -171,3 +173,40 @@ def test_flask_url_prefix_replaces_the_blueprint_one(monkeypatch):
 )
 def test_unknown_prefix_is_flagged(monkeypatch, files):
     assert routes_of(monkeypatch, files) == [("/me", True)]
+
+
+def test_parent_imported_from_another_file_keeps_its_prefix(monkeypatch):
+    files = {
+        "api.py": 'api = APIRouter(prefix="/api")\n',
+        "extra.py": (
+            "import users\nfrom api import api\napi.include_router(users.router)\n"
+        ),
+        "users.py": ME,
+    }
+
+    assert routes_of(monkeypatch, files) == [("/api/me", False)]
+
+
+def test_hostile_router_graph_does_not_freeze(monkeypatch):
+    lines = ["r0 = APIRouter()", '@r0.get("/x")', "def x(): pass"]
+    for n in range(1, 2000):
+        lines.append(f'r{n}.include_router(r{n - 1}, prefix="/a")')
+        lines.append(f'r{n}.include_router(r{n - 1}, prefix="/b")')
+    start = time.perf_counter()
+
+    routes = routes_of(monkeypatch, {"main.py": "\n".join(lines)})
+
+    assert time.perf_counter() - start < 5
+    assert len(routes) == symbols.MAX_MOUNTS
+    assert all(len(route) <= symbols.MAX_PREFIX_CHARS + 2 for route, _ in routes)
+
+
+def test_include_cycle_ends(monkeypatch):
+    files = {
+        "main.py": (
+            'a.include_router(b, prefix="/b")\nb.include_router(a, prefix="/a")\n'
+            '@a.get("/x")\ndef x(): pass\n'
+        )
+    }
+
+    assert len(routes_of(monkeypatch, files)) == 1

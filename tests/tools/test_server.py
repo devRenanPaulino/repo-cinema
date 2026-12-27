@@ -15,14 +15,19 @@ def call(tool, arguments):
     return asyncio.run(run())
 
 
-def test_server_exposes_the_repository_tools():
+def test_server_exposes_the_tools():
     async def run():
         async with Client(mcp) as client:
             return await client.list_tools()
 
     names = {tool.name for tool in asyncio.run(run()).tools}
 
-    assert names == {"open_repository", "close_repository"}
+    assert names == {
+        "open_repository",
+        "close_repository",
+        "map_repository",
+        "read_file",
+    }
 
 
 def test_open_repository_returns_an_error_for_an_invalid_url():
@@ -63,3 +68,21 @@ def test_close_repository_error_does_not_leak_local_paths(monkeypatch):
     assert result.is_error
     assert "segredo" not in result.content[0].text
     assert "tente close_repository de novo" in result.content[0].text
+
+
+def test_map_and_read_a_cloned_repository(monkeypatch):
+    def fake_clone(url, destination, timeout=120):
+        (destination / "main.py").write_text("print('oi')\n", encoding="utf-8")
+
+    monkeypatch.setattr(repository, "clone_repository", fake_clone)
+    project_id = call(
+        "open_repository", {"url": "https://github.com/dono/projeto"}
+    ).structured_content["project_id"]
+
+    mapped = call("map_repository", {"project_id": project_id})
+    read = call("read_file", {"project_id": project_id, "path": "main.py"})
+    call("close_repository", {"project_id": project_id})
+
+    assert "main.py" in mapped.content[0].text
+    assert "1| print" in read.content[0].text
+    assert call("map_repository", {"project_id": project_id}).is_error

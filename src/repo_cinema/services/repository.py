@@ -1,7 +1,8 @@
 import contextlib
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 from repo_cinema.domain.repo_url import RepoUrl
@@ -14,6 +15,8 @@ class Project:
     project_id: str
     name: str
     path: Path
+    # dados calculados sobre o clone (ex.: o mapa); somem junto com o projeto
+    cache: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
 
 
 MAX_OPEN_PROJECTS = 5
@@ -44,6 +47,14 @@ def open_repository(url: str) -> Project:
         path=path,
     )
     _projects[project.project_id] = project
+    return project
+
+
+def get_project(project_id: str) -> Project:
+    project = _projects.get(project_id)
+    if project is None:
+        raise ValueError(f"Projeto não encontrado: {project_id}")
+
     return project
 
 

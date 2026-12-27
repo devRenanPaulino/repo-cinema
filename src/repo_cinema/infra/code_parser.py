@@ -354,11 +354,11 @@ def _csharp_route(node: Node) -> Route | None:
 
 
 def _attribute_path(attribute: Node) -> str:
-    # [HttpGet("x", Name = "y")]: só o argumento sem nome é o caminho
+    # [HttpGet("x", Name = "y")]: o caminho é o argumento sem nome ou template
     for child in attribute.named_children:
         if child.type == "attribute_argument_list":
             for argument in _arguments(child):
-                if argument.child_by_field_name("name") is None:
+                if _text(argument.child_by_field_name("name")) in ("", "template"):
                     return _argument_literal(argument)
 
     return ""

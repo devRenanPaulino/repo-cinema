@@ -100,6 +100,7 @@ def test_supported_languages():
         (".java", "@GetMapping(Routes.USERS)", ("GET", "")),
         (".cs", 'class A { [HttpGet(Name = "GetUser")] void G() {} }', ("GET", "")),
         (".cs", 'class A { [HttpGet("u", Name = "G")] void G() {} }', ("GET", "u")),
+        (".cs", 'class A { [HttpGet(template: "t")] void G() {} }', ("GET", "t")),
         (".cs", 'app.MapGet(Routes.Users, () => "hello world");', ("GET", "")),
         (".py", '@app.get(path="/k")\ndef k(): pass', ("GET", "/k")),
         (

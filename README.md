@@ -62,6 +62,10 @@ server.py  ->  tools  ->  services  ->  domain e infra
 | `server.py` | Cria o servidor MCP e registra as tools | pronto |
 | `tools/repository.py` | Tools que a LLM chama para abrir o repositório | pronto |
 | `services/repository.py` | Junta os passos: validar a URL, clonar e guardar o projeto em memória | pronto |
+| `tools/symbols.py` | Tools `list_symbols` e `list_routes` | pronto |
+| `services/symbols.py` | Símbolos de um arquivo e rotas do projeto | pronto |
+| `infra/code_parser.py` | Único módulo que usa o Tree-sitter | pronto |
+| `domain/symbol.py` | O que é um símbolo e uma rota | pronto |
 | `tools/mapping.py` | Tools `map_repository` e `read_file` | pronto |
 | `services/mapping.py` | Monta o mapa do projeto e numera as linhas | pronto |
 | `domain/file_rules.py` | O que entra no mapa e a importância de cada arquivo | pronto |
@@ -84,6 +88,7 @@ Os testes ficam em `tests/`, separados por camada.
 
 - No máximo 5 projetos abertos ao mesmo tempo. As pastas temporárias são apagadas quando o servidor encerra normalmente, mas podem sobrar se o processo for morto.
 - O tamanho do repositório ainda não é limitado. Há apenas o clone raso e o tempo limite de 120 segundos.
+- Símbolos e rotas só em Python, JavaScript, TypeScript, Java e C#. O prefixo de classe ou roteador não é somado à rota.
 - A importância dos arquivos é estimada só pelo nome e pela pasta.
 - O filtro de segredos olha o nome do arquivo. Uma senha escrita dentro do código ainda chega à LLM.
 - O mapa vai até 20 mil arquivos, e arquivos acima de 2 MB são listados, mas não lidos.
@@ -98,7 +103,7 @@ Os testes ficam em `tests/`, separados por camada.
 | Porta para a LLM | SDK oficial de MCP |
 | Contrato do roteiro | Pydantic |
 | Testes e padronização | pytest e ruff |
-| Leitura do código (planejado) | Tree-sitter |
+| Leitura do código | Tree-sitter |
 | Player | HTML, CSS e JavaScript puros |
 | Exportação em vídeo (planejado) | Playwright e FFmpeg |
 
@@ -121,7 +126,7 @@ uv run repo-cinema
 
 O último comando inicia o servidor MCP e fica esperando uma ferramenta se conectar. Use `Ctrl+C` para sair.
 
-Tools disponíveis: `open_repository` (recebe a URL e devolve `project_id`), `map_repository` (lista os arquivos por importância), `read_file` (devolve um arquivo com linhas numeradas) e `close_repository` (apaga a pasta temporária).
+Tools disponíveis: `open_repository` (recebe a URL e devolve `project_id`), `map_repository` (lista os arquivos por importância), `read_file` (devolve um arquivo com linhas numeradas), `list_symbols` (classes e funções de um arquivo), `list_routes` (rotas HTTP do projeto) e `close_repository` (apaga a pasta temporária).
 
 Testes e padronização:
 

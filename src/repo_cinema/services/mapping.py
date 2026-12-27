@@ -36,8 +36,8 @@ def map_repository(project_id: str, folder: str = "", offset: int = 0) -> dict:
     if offset < 0:
         raise ValueError("offset não pode ser negativo.")
 
-    inventory = _inventory_of(project)
-    prefix = _normalize(folder)
+    inventory = inventory_of(project)
+    prefix = normalize_path(folder)
     prefix = f"{prefix}/" if prefix else ""
 
     files = [f for f in inventory.files.values() if f.path.startswith(prefix)]
@@ -89,25 +89,8 @@ def read_file(
     start_line: int = 1,
     end_line: int | None = None,
 ) -> dict:
-    project = get_project(project_id)
-    relative = _normalize(path)
-
-    # só lê o que está no mapa: assim "../", caminhos absolutos e segredos
-    # são recusados sem precisar tratar cada truque
-    source = _inventory_of(project).files.get(relative)
-    if source is None:
-        raise ValueError(
-            f"Arquivo fora do mapa: {path}. Use um caminho devolvido por "
-            "map_repository."
-        )
-
-    text = None
-    if source.lines is not None:
-        text = file_system.read_text(project.path / relative, MAX_FILE_BYTES)
-    if text is None:
-        raise ValueError(f"Arquivo grande demais para leitura: {path}")
-
-    lines = _split_lines(text)
+    relative, text = load_text(project_id, path)
+    lines = split_lines(text)
 
     if start_line < 1 or (end_line is not None and end_line < start_line):
         raise ValueError("Intervalo de linhas inválido.")
@@ -145,7 +128,30 @@ def read_file(
     }
 
 
-def _inventory_of(project: Project) -> Inventory:
+def load_text(project_id: str, path: str) -> tuple[str, str]:
+    """Caminho normalizado e conteúdo de um arquivo que está no mapa."""
+    project = get_project(project_id)
+    relative = normalize_path(path)
+
+    # só lê o que está no mapa: assim "../", caminhos absolutos e segredos
+    # são recusados sem precisar tratar cada truque
+    source = inventory_of(project).files.get(relative)
+    if source is None:
+        raise ValueError(
+            f"Arquivo fora do mapa: {path}. Use um caminho devolvido por "
+            "map_repository."
+        )
+
+    text = None
+    if source.lines is not None:
+        text = file_system.read_text(project.path / relative, MAX_FILE_BYTES)
+    if text is None:
+        raise ValueError(f"Arquivo grande demais para leitura: {path}")
+
+    return relative, text
+
+
+def inventory_of(project: Project) -> Inventory:
     # guardado no próprio projeto: fechar o projeto descarta o mapa em qualquer caminho
     cached = project.cache.get("inventory")
     if cached is not None:
@@ -182,7 +188,7 @@ def _describe(project: Project, path: PurePosixPath) -> SourceFile | None:
         text = file_system.read_text(full_path, MAX_FILE_BYTES)
         if text is None:
             return None  # binário
-        lines = len(_split_lines(text))
+        lines = len(split_lines(text))
 
     return SourceFile(
         path=path.as_posix(),
@@ -192,7 +198,7 @@ def _describe(project: Project, path: PurePosixPath) -> SourceFile | None:
     )
 
 
-def _split_lines(text: str) -> list[str]:
+def split_lines(text: str) -> list[str]:
     # str.splitlines() quebraria em caracteres que os editores não contam
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
 
@@ -202,7 +208,7 @@ def _split_lines(text: str) -> list[str]:
     return lines
 
 
-def _normalize(path: str) -> str:
+def normalize_path(path: str) -> str:
     # PurePosixPath resolve "./" e "src//x"; "." vira a raiz
     cleaned = PurePosixPath(path.strip().replace("\\", "/")).as_posix()
     return "" if cleaned == "." else cleaned.strip("/")

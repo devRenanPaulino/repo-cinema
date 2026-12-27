@@ -1,9 +1,12 @@
+"""Regras sobre os arquivos de um repositório. Só olha o caminho, nunca o disco."""
+
 from enum import IntEnum
 from pathlib import PurePosixPath
 
 
 class Role(IntEnum):
     """Papel do arquivo. Quanto menor o número, mais cedo ele deve ser lido."""
+
     DOCS = 1
     MANIFEST = 2
     ENTRY_POINT = 3
@@ -45,7 +48,9 @@ IGNORED_DIRS = frozenset(
 # arquivos que costumam guardar senhas, chaves ou tokens
 _SECRET_NAMES = frozenset(
     {
+        ".envrc",
         ".git-credentials",
+        ".htpasswd",
         ".netrc",
         ".npmrc",
         ".pypirc",
@@ -63,7 +68,16 @@ _SECRET_NAMES = frozenset(
 _SECRET_SUFFIXES = frozenset(
     {".jks", ".key", ".keystore", ".p12", ".pem", ".pfx", ".tfstate", ".tfvars"}
 )
-_ENV_TEMPLATES = frozenset({".env.example", ".env.sample", ".env.template"})
+_ENV_TEMPLATES = frozenset(
+    {
+        ".env.example",
+        ".env.sample",
+        ".env.template",
+        "example.env",
+        "sample.env",
+        "template.env",
+    }
+)
 
 # gerados por ferramentas: ocupam contexto e não explicam a arquitetura
 _GENERATED_NAMES = frozenset(
@@ -199,8 +213,22 @@ def is_ignored_dir(name: str) -> bool:
 def is_secret(path: PurePosixPath) -> bool:
     name = path.name.lower()
 
-    if name == ".env" or name.startswith(".env."):
-        return name not in _ENV_TEMPLATES
+    if name in _ENV_TEMPLATES:
+        return False
+
+    # .env, prod.env, .envrc, config/app.env ...
+    if name.startswith(".env") or name.endswith(".env") or ".env." in name:
+        return True
+
+    # terraform.tfstate e terraform.tfstate.backup
+    if ".tfstate" in name:
+        return True
+
+    if name.startswith("service-account") and name.endswith(".json"):
+        return True
+
+    if path.as_posix().lower().endswith(".aws/credentials"):
+        return True
 
     return name in _SECRET_NAMES or path.suffix.lower() in _SECRET_SUFFIXES
 

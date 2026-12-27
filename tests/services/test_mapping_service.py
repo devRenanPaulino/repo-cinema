@@ -26,7 +26,6 @@ def project_id(monkeypatch):
     yield project.project_id
 
     repository.close_repository(project.project_id)
-    mapping.forget_project(project.project_id)
 
 
 def test_map_lists_important_files_first_and_hides_secrets(project_id):
@@ -124,3 +123,10 @@ def test_large_files_are_listed_but_not_read(project_id, monkeypatch):
 def test_unknown_project_is_rejected():
     with pytest.raises(ValueError, match="não encontrado"):
         mapping.map_repository("nao-existe")
+
+
+def test_root_folder_can_be_asked_with_a_dot(project_id):
+    result = mapping.map_repository(project_id, folder=".")
+
+    assert result["folder"] == ""
+    assert result["total_files"] == 4

@@ -1,3 +1,5 @@
+"""Monta o mapa do projeto e entrega o conteúdo dos arquivos, com linhas numeradas."""
+
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import PurePosixPath
@@ -26,10 +28,6 @@ class SourceFile:
 class Inventory:
     files: dict[str, SourceFile]
     truncated: bool
-
-
-# o clone não muda depois de feito, então cada projeto é percorrido uma vez
-_inventories: dict[str, Inventory] = {}
 
 
 def map_repository(project_id: str, folder: str = "", offset: int = 0) -> dict:
@@ -147,12 +145,9 @@ def read_file(
     }
 
 
-def forget_project(project_id: str) -> None:
-    _inventories.pop(project_id, None)
-
-
 def _inventory_of(project: Project) -> Inventory:
-    cached = _inventories.get(project.project_id)
+    # guardado no próprio projeto: fechar o projeto descarta o mapa em qualquer caminho
+    cached = project.cache.get("inventory")
     if cached is not None:
         return cached
 
@@ -175,7 +170,7 @@ def _inventory_of(project: Project) -> Inventory:
             files[source.path] = source
 
     inventory = Inventory(files=files, truncated=truncated)
-    _inventories[project.project_id] = inventory
+    project.cache["inventory"] = inventory
     return inventory
 
 
@@ -208,4 +203,6 @@ def _split_lines(text: str) -> list[str]:
 
 
 def _normalize(path: str) -> str:
-    return path.replace("\\", "/").strip().removeprefix("./").strip("/")
+    # PurePosixPath resolve "./" e "src//x"; "." vira a raiz
+    cleaned = PurePosixPath(path.strip().replace("\\", "/")).as_posix()
+    return "" if cleaned == "." else cleaned.strip("/")

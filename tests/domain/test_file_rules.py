@@ -18,13 +18,22 @@ from repo_cinema.domain.file_rules import Role, role_of, should_include
         "logo.png",
         "package-lock.json",
         "static/app.min.js",
+        "prod.env",
+        "config/app.env",
+        ".envrc",
+        "terraform.tfstate.backup",
+        ".aws/credentials",
+        "service-account.json",
+        ".htpasswd",
     ],
 )
 def test_secrets_and_noise_are_left_out(path):
     assert not should_include(PurePosixPath(path))
 
 
-@pytest.mark.parametrize("path", [".env.example", "src/app.py", "Dockerfile"])
+@pytest.mark.parametrize(
+    "path", [".env.example", "example.env", "src/app.py", "Dockerfile"]
+)
 def test_project_files_are_included(path):
     assert should_include(PurePosixPath(path))
 

@@ -1,6 +1,7 @@
 from mcp.server.mcpserver.exceptions import ToolError
 
 from repo_cinema.infra.git import GitError
+from repo_cinema.services import mapping as mapping_service
 from repo_cinema.services import repository as repo_service
 
 
@@ -34,6 +35,8 @@ def close_repository(project_id: str) -> dict[str, str]:
             "Não foi possível apagar a pasta temporária. "
             "Feche os programas que a usam e tente close_repository de novo."
         ) from exc
+
+    mapping_service.forget_project(project_id)
 
     return {
         "status": "closed",

@@ -1,0 +1,48 @@
+from pathlib import PurePosixPath
+
+import pytest
+
+from repo_cinema.domain.file_rules import Role, role_of, should_include
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".env",
+        ".ENV",
+        "config/.env.production",
+        "certs/server.pem",
+        "id_rsa",
+        "node_modules/lib/index.js",
+        ".git/config",
+        "logo.png",
+        "package-lock.json",
+        "static/app.min.js",
+    ],
+)
+def test_secrets_and_noise_are_left_out(path):
+    assert not should_include(PurePosixPath(path))
+
+
+@pytest.mark.parametrize("path", [".env.example", "src/app.py", "Dockerfile"])
+def test_project_files_are_included(path):
+    assert should_include(PurePosixPath(path))
+
+
+@pytest.mark.parametrize(
+    ("path", "role"),
+    [
+        ("README.md", Role.DOCS),
+        ("backend/pyproject.toml", Role.MANIFEST),
+        ("src/main.py", Role.ENTRY_POINT),
+        ("src/index.ts", Role.ENTRY_POINT),
+        ("src/a/b/index.ts", Role.SOURCE),
+        ("src/routes/orders.py", Role.INPUT_LAYER),
+        ("src/services/billing.py", Role.SOURCE),
+        ("tests/routes/test_orders.py", Role.TEST),
+        ("src/OrderServiceTest.java", Role.TEST),
+        ("data/values.json", Role.OTHER),
+    ],
+)
+def test_role_of_a_file(path, role):
+    assert role_of(PurePosixPath(path)) == role

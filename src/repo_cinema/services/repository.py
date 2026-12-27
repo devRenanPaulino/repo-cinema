@@ -47,6 +47,14 @@ def open_repository(url: str) -> Project:
     return project
 
 
+def get_project(project_id: str) -> Project:
+    project = _projects.get(project_id)
+    if project is None:
+        raise ValueError(f"Projeto não encontrado: {project_id}")
+
+    return project
+
+
 def close_repository(project_id: str) -> None:
     project = _projects.pop(project_id, None)
     if project is None:

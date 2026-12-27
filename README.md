@@ -2,7 +2,7 @@
 
 Transforma um repositório de código em um vídeo curto que explica a arquitetura do sistema.
 
-> **Status:** em construção. Já funcionam a validação da URL, a pasta temporária e o clone. O servidor MCP já abre e fecha repositórios. O mapeamento e o vídeo ainda não foram implementados.
+> **Status:** em construção. Já funcionam a validação da URL, a pasta temporária e o clone. O servidor MCP já abre, mapeia, lê e fecha repositórios. O roteiro e o vídeo ainda não foram implementados.
 
 ## A ideia
 
@@ -39,7 +39,7 @@ Cada cena combina camadas na mesma tela:
 URL ou pasta
   -> abrir o repositório (URL: clone em pasta temporária)
   -> mapear o código, sem IA
-  -> a LLM lê trechos e escreve o storyboard.json
+  -> a LLM lê os arquivos importantes e escreve o storyboard.json
   -> validar o roteiro, sem IA
   -> gerar a voz e sincronizar
   -> conferir o visual
@@ -62,6 +62,10 @@ server.py  ->  tools  ->  services  ->  domain e infra
 | `server.py` | Cria o servidor MCP e registra as tools | pronto |
 | `tools/repository.py` | Tools que a LLM chama para abrir o repositório | pronto |
 | `services/repository.py` | Junta os passos: validar a URL, clonar e guardar o projeto em memória | pronto |
+| `tools/mapping.py` | Tools `map_repository` e `read_file` | pronto |
+| `services/mapping.py` | Monta o mapa do projeto e numera as linhas | pronto |
+| `domain/file_rules.py` | O que entra no mapa e a importância de cada arquivo | pronto |
+| `infra/file_system.py` | Único módulo que lê os arquivos clonados | pronto |
 | `domain/repo_url.py` | `RepoUrl`: só existe se a URL for válida | pronto |
 | `infra/workspace.py` | Cria e remove a pasta temporária | pronto |
 | `infra/git.py` | Único arquivo que executa o Git | pronto |
@@ -73,12 +77,16 @@ Os testes ficam em `tests/`, separados por camada.
 - **URL:** só `https`, de hosts permitidos, sem usuário ou senha. A variável `ALLOWED_GIT_HOSTS` acrescenta outros hosts.
 - **Comando:** o Git recebe uma lista de argumentos, sem shell, o que evita injeção de comandos.
 - **Clone:** raso (`--depth 1`), sem links simbólicos, sem baixar arquivos do Git LFS e com tempo limite.
+- **Leitura:** só arquivos que estão no mapa. Links, binários e arquivos que costumam guardar segredos (`.env`, chaves, certificados) ficam de fora.
 - **Conteúdo:** o motor não executa nada do repositório analisado. Quem abrir a pasta e rodar o projeto por fora não está protegido.
 
 ## Limites atuais
 
 - No máximo 5 projetos abertos ao mesmo tempo. As pastas temporárias são apagadas quando o servidor encerra normalmente, mas podem sobrar se o processo for morto.
 - O tamanho do repositório ainda não é limitado. Há apenas o clone raso e o tempo limite de 120 segundos.
+- A importância dos arquivos é estimada só pelo nome e pela pasta.
+- O filtro de segredos olha o nome do arquivo. Uma senha escrita dentro do código ainda chega à LLM.
+- O mapa vai até 20 mil arquivos, e arquivos acima de 2 MB são listados, mas não lidos.
 - Subgrupos do GitLab (`grupo/subgrupo/projeto`) ainda não são aceitos.
 
 ## Tecnologias
@@ -113,7 +121,7 @@ uv run repo-cinema
 
 O último comando inicia o servidor MCP e fica esperando uma ferramenta se conectar. Use `Ctrl+C` para sair.
 
-Tools disponíveis: `open_repository` (recebe a URL e devolve `project_id`) e `close_repository` (apaga a pasta temporária).
+Tools disponíveis: `open_repository` (recebe a URL e devolve `project_id`), `map_repository` (lista os arquivos por importância), `read_file` (devolve um arquivo com linhas numeradas) e `close_repository` (apaga a pasta temporária).
 
 Testes e padronização:
 
@@ -149,4 +157,4 @@ No chat da sua ferramenta, envie o link da PR e peça a revisão. O servidor ofe
 
 ```
 Revise esta PR: <link da PR>
-```
+```

@@ -88,3 +88,38 @@ def test_broken_code_does_not_raise():
 def test_supported_languages():
     assert supports(".PY")
     assert not supports(".go")
+
+
+@pytest.mark.parametrize(
+    ("suffix", "source", "expected"),
+    [
+        # só o argumento do caminho vale; outros textos não viram rota
+        (".java", '@GetMapping(produces = "application/json")', ("GET", "")),
+        (".java", '@GetMapping(produces = "text/csv", value = "/r")', ("GET", "/r")),
+        (".java", '@GetMapping(path = {"/a", "/b"})', ("GET", "/a")),
+        (".java", "@GetMapping(Routes.USERS)", ("GET", "")),
+        (".cs", 'class A { [HttpGet(Name = "GetUser")] void G() {} }', ("GET", "")),
+        (".cs", 'class A { [HttpGet("u", Name = "G")] void G() {} }', ("GET", "u")),
+        (".cs", 'app.MapGet(Routes.Users, () => "hello world");', ("GET", "")),
+        (".py", '@app.get(path="/k")\ndef k(): pass', ("GET", "/k")),
+        (
+            ".py",
+            '@r.api_route(path="/k", methods=["POST"])\ndef k(): pass',
+            ("POST", "/k"),
+        ),
+        (".py", '@bp.route(rule="/k")\ndef k(): pass', ("GET", "/k")),
+        (".py", '@bp.route("/m", methods=METHODS)\ndef m(): pass', ("ANY", "/m")),
+    ],
+)
+def test_route_path_and_method_come_from_the_right_argument(suffix, source, expected):
+    assert [(r.method, r.path) for r in parse(suffix, source)[1]] == [expected]
+
+
+def test_chained_express_routes():
+    source = 'router.route("/x")\n  .get(list)\n  .post(create)\n'
+
+    assert routes_of(".js", source) == [("GET", "/x", 2), ("POST", "/x", 3)]
+
+
+def test_chain_on_something_that_is_not_a_router_is_ignored():
+    assert routes_of(".js", 'db.route("/x").get(list)\n') == []

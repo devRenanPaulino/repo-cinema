@@ -1,4 +1,4 @@
-""" usa o Tree-sitter: monta a árvore do código, sem executá-lo."""
+"""Único módulo que usa o Tree-sitter. Ele só monta a árvore do código, sem executá-lo."""
 
 from collections.abc import Iterator
 
@@ -101,6 +101,8 @@ def parse(suffix: str, source: str) -> tuple[list[Symbol], list[Route]]:
         if route is not None:
             routes.append(route)
 
+    # numa rota encadeada a árvore é visitada de trás para frente
+    routes.sort(key=lambda route: route.line)
     return symbols, routes
 
 
@@ -174,35 +176,51 @@ def _python_route(node: Node) -> Route | None:
         return None
 
     name = _text(function.child_by_field_name("attribute"))
-    path = _first_string(arguments)
+    path = _python_path(arguments)
     if path is None or (path and not path.startswith("/")):
         return None
 
     if name in _VERBS or name == "websocket":
         method = name.upper()
     elif name in ("route", "api_route"):
-        method = _python_methods(arguments) or "GET"
+        method = _python_methods(arguments)
     else:
         return None
 
     return Route(method, path, node.start_point.row + 1)
 
 
+def _python_path(arguments: Node) -> str | None:
+    # @app.get("/x"), @app.get(path="/x") ou, no Flask, rule="/x"
+    path = _first_string(arguments)
+    if path is not None:
+        return path
+
+    value = _keyword(arguments, "path") or _keyword(arguments, "rule")
+    return None if value is None else _literal(value)
+
+
 def _python_methods(arguments: Node) -> str:
+    value = _keyword(arguments, "methods")
+    if value is None:
+        return "GET"
+
+    items = _arguments(value) if value.type in ("list", "set", "tuple") else []
+    if not items or any(item.type not in _STRING_TYPES for item in items):
+        return "ANY"  # o código não diz quais são
+
+    return ",".join(_unquote(item).upper() for item in items)
+
+
+def _keyword(arguments: Node, name: str) -> Node | None:
     for argument in arguments.named_children:
-        if argument.type != "keyword_argument":
-            continue
-        if _text(argument.child_by_field_name("name")) != "methods":
-            continue
+        if (
+            argument.type == "keyword_argument"
+            and _text(argument.child_by_field_name("name")) == name
+        ):
+            return argument.child_by_field_name("value")
 
-        value = argument.child_by_field_name("value")
-        return ",".join(
-            _unquote(item).upper()
-            for item in value.named_children
-            if item.type in _STRING_TYPES
-        )
-
-    return ""
+    return None
 
 
 def _javascript_route(node: Node) -> Route | None:
@@ -218,21 +236,54 @@ def _javascript_route(node: Node) -> Route | None:
     if function is None or function.type != "member_expression" or arguments is None:
         return None
 
-    name = _text(function.child_by_field_name("property"))
-    owner = _text(function.child_by_field_name("object")).split(".")[-1].lower()
-    if name not in _VERBS | {"all"} or owner not in _ROUTER_NAMES:
-        return None
-
-    values = arguments.named_children
-    if len(values) < 2 or values[0].type not in _STRING_TYPES:
-        return None
-
-    path = _unquote(values[0])
-    if not path.startswith("/"):
+    verb = function.child_by_field_name("property")
+    name = _text(verb)
+    if verb is None or name not in _VERBS | {"all"}:
         return None
 
     method = "ANY" if name == "all" else name.upper()
+    owner = function.child_by_field_name("object")
+
+    # router.route("/x").get(list).post(create)
+    path = _chained_path(owner)
+    if path is not None:
+        return Route(method, path, verb.start_point.row + 1)
+
+    values = _arguments(arguments)
+    if not _is_router(owner) or len(values) < 2:
+        return None
+
+    path = _literal(values[0])
+    if not path.startswith("/"):
+        return None
+
     return Route(method, path, node.start_point.row + 1)
+
+
+def _chained_path(node: Node | None) -> str | None:
+    """Sobe a cadeia de chamadas até router.route("/x") e devolve o caminho."""
+    while node is not None and node.type == "call_expression":
+        function = node.child_by_field_name("function")
+        arguments = node.child_by_field_name("arguments")
+        if function is None or function.type != "member_expression":
+            return None
+
+        owner = function.child_by_field_name("object")
+        if _text(function.child_by_field_name("property")) == "route":
+            values = _arguments(arguments) if arguments is not None else []
+            if not _is_router(owner) or not values:
+                return None
+
+            path = _literal(values[0])
+            return path if path.startswith("/") else None
+
+        node = owner
+
+    return None
+
+
+def _is_router(node: Node | None) -> bool:
+    return _text(node).split(".")[-1].lower() in _ROUTER_NAMES
 
 
 def _nest_route(node: Node) -> Route | None:
@@ -258,7 +309,22 @@ def _java_route(node: Node) -> Route | None:
     if method is None:
         return None
 
-    return Route(method, _deep_string(node), node.start_point.row + 1)
+    return Route(method, _java_path(node), node.start_point.row + 1)
+
+
+def _java_path(annotation: Node) -> str:
+    # o caminho é o argumento sem nome, value ou path
+    arguments = annotation.child_by_field_name("arguments")
+    if arguments is None:
+        return ""
+
+    for argument in _arguments(arguments):
+        if argument.type != "element_value_pair":
+            return _literal(argument)
+        if _text(argument.child_by_field_name("key")) in ("path", "value"):
+            return _literal(argument.child_by_field_name("value"))
+
+    return ""
 
 
 def _csharp_route(node: Node) -> Route | None:
@@ -267,7 +333,7 @@ def _csharp_route(node: Node) -> Route | None:
         method = _CSHARP_ROUTES.get(_text(node.child_by_field_name("name")))
         if method is None:
             return None
-        return Route(method, _deep_string(node), node.start_point.row + 1)
+        return Route(method, _attribute_path(node), node.start_point.row + 1)
 
     # app.MapGet("/x", handler)
     if node.type != "invocation_expression":
@@ -281,28 +347,51 @@ def _csharp_route(node: Node) -> Route | None:
     if not name.startswith("Map") or name[3:].lower() not in _VERBS:
         return None
 
-    path = _deep_string(node.child_by_field_name("arguments"))
+    arguments = node.child_by_field_name("arguments")
+    values = _arguments(arguments) if arguments is not None else []
+    path = _argument_literal(values[0]) if values else ""
     return Route(name[3:].upper(), path, node.start_point.row + 1)
 
 
+def _attribute_path(attribute: Node) -> str:
+    # [HttpGet("x", Name = "y")]: só o argumento sem nome é o caminho
+    for child in attribute.named_children:
+        if child.type == "attribute_argument_list":
+            for argument in _arguments(child):
+                if argument.child_by_field_name("name") is None:
+                    return _argument_literal(argument)
+
+    return ""
+
+
+def _argument_literal(argument: Node) -> str:
+    values = _arguments(argument)
+    return _literal(values[-1]) if values else ""
+
+
 def _first_string(arguments: Node) -> str | None:
-    values = arguments.named_children
+    values = _arguments(arguments)
     if not values or values[0].type not in _STRING_TYPES:
         return None
 
     return _unquote(values[0])
 
 
-def _deep_string(node: Node | None) -> str:
-    """Primeiro texto entre aspas dentro do nó, ou vazio."""
-    if node is None:
+def _arguments(node: Node) -> list[Node]:
+    # comentários também aparecem como filhos na árvore
+    return [child for child in node.named_children if "comment" not in child.type]
+
+
+def _literal(node: Node | None) -> str:
+    """O texto, se o nó for um texto literal (ou uma lista deles); senão, vazio."""
+    if node is not None and node.type == "element_value_array_initializer":
+        values = _arguments(node)
+        node = values[0] if values else None
+
+    if node is None or node.type not in _STRING_TYPES:
         return ""
 
-    for child, _ in _walk(node):
-        if child.type in _STRING_TYPES:
-            return _unquote(child)
-
-    return ""
+    return _unquote(node)
 
 
 def _unquote(node: Node) -> str:

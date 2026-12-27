@@ -88,7 +88,7 @@ Os testes ficam em `tests/`, separados por camada.
 
 - No máximo 5 projetos abertos ao mesmo tempo. As pastas temporárias são apagadas quando o servidor encerra normalmente, mas podem sobrar se o processo for morto.
 - O tamanho do repositório ainda não é limitado. Há apenas o clone raso e o tempo limite de 120 segundos.
-- Símbolos e rotas só em Python, JavaScript, TypeScript, Java e C#. O prefixo de classe ou roteador não é somado à rota.
+- Símbolos e rotas só em Python, JavaScript, TypeScript, Java e C#. O prefixo de classe ou roteador não é somado à rota. Caminho escrito em constante fica vazio ou a rota não aparece.
 - A importância dos arquivos é estimada só pelo nome e pela pasta.
 - O filtro de segredos olha o nome do arquivo. Uma senha escrita dentro do código ainda chega à LLM.
 - O mapa vai até 20 mil arquivos, e arquivos acima de 2 MB são listados, mas não lidos.

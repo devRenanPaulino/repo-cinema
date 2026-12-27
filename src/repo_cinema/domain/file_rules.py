@@ -81,7 +81,7 @@ _SERVICE_KEY_WORDS = (
 _SOURCE_SUFFIXES = frozenset(
     {".cs", ".go", ".java", ".js", ".jsx", ".kt", ".py", ".rs", ".ts", ".tsx"}
 )
-_ENV_TEMPLATES = frozenset(
+ENV_TEMPLATES = frozenset(
     {
         ".env.example",
         ".env.sample",
@@ -225,14 +225,19 @@ def is_ignored_dir(name: str) -> bool:
     return name.lower() in IGNORED_DIRS
 
 
+def is_env_template(name: str) -> bool:
+    """Modelo de variáveis, sem valores reais: .env.example, sample.env..."""
+    name = name.lower()
+
+    return name in ENV_TEMPLATES or (
+        ".env" in name and name.endswith(_TEMPLATE_ENDINGS)
+    )
+
+
 def is_secret(path: PurePosixPath) -> bool:
     name = path.name.lower()
 
-    if name in _ENV_TEMPLATES:
-        return False
-
-    # prod.env.example é modelo, mesmo sem estar na lista
-    if ".env" in name and name.endswith(_TEMPLATE_ENDINGS):
+    if is_env_template(name):
         return False
 
     # .env, .envrc, prod.env, config/app.env

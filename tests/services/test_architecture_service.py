@@ -134,3 +134,21 @@ def test_invented_things_are_rejected(project_id, change, message):
 
     assert not result["valid"]
     assert any(message in error for error in result["errors"])
+
+
+def test_dot_is_the_root_folder(project_id):
+    mapping.read_file(project_id, "app/main.py")
+
+    result = validate(project_id, lambda d: d["folders"][0].update(path="."))
+
+    assert result["errors"] == []
+
+
+def test_cut_lists_are_reported(project_id, monkeypatch):
+    names = "".join(f'os.getenv("VAR_{n}")\n' for n in range(101))
+    path = repository.get_project(project_id).path / "app" / "many.py"
+    path.write_text(names, encoding="utf-8")
+
+    result = architecture.analyze_architecture(project_id)
+
+    assert result["truncated"] == ["environment_variables"]

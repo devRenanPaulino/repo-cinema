@@ -31,6 +31,7 @@ def analyze_architecture(project_id: str) -> dict:
     manifests: dict[str, list[str]] = {}
     ci: list[str] = []
     tests: Counter[str] = Counter()
+    truncated: set[str] = set()
 
     for path, source in sorted(inventory.files.items()):
         name = PurePosixPath(path).name.lower()
@@ -38,7 +39,8 @@ def analyze_architecture(project_id: str) -> dict:
             ci.append(path)
         if source.role == file_rules.Role.TEST:
             tests[_folder(path)] += 1
-        if source.lines is None:
+        # testes não mostram a arquitetura do sistema
+        if source.role == file_rules.Role.TEST or source.lines is None:
             continue
 
         try:
@@ -53,10 +55,8 @@ def analyze_architecture(project_id: str) -> dict:
         dependencies = facts.manifest_dependencies(path, text)
         if dependencies:
             manifests[path] = dependencies[:40]
-
-        # testes não mostram a arquitetura do sistema
-        if source.role == file_rules.Role.TEST:
-            continue
+            if len(dependencies) > 40:
+                truncated.add("dependencies_by_manifest")
 
         tables += [
             {"name": table, "path": path, "line": line}
@@ -66,6 +66,20 @@ def analyze_architecture(project_id: str) -> dict:
             imported[target] += 1
             if _folder(path) != _folder(target):
                 folder_links[_folder(path), _folder(target)] += 1
+
+    for key, size, limit in (
+        ("tables", len(tables), 50),
+        ("compose_services", len(services), 30),
+        ("environment_variables", len(env_names), 100),
+        ("dependencies_by_manifest", len(manifests), 10),
+        ("folder_dependencies", len(folder_links), 40),
+        ("most_imported_files", len(imported), 15),
+        ("ci_and_containers", len(ci), 20),
+        ("test_files_by_folder", len(tests), 20),
+        ("hidden_for_security", len(inventory.hidden), 30),
+    ):
+        if size > limit:
+            truncated.add(key)
 
     result = {
         "most_imported_files": [
@@ -83,6 +97,8 @@ def analyze_architecture(project_id: str) -> dict:
         "ci_and_containers": ci[:20],
         "test_files_by_folder": dict(tests.most_common(20)),
         "hidden_for_security": list(inventory.hidden[:30]),
+        # listas cortadas: não são o total do projeto
+        "truncated": sorted(truncated),
         "note": (
             "Fatos aproximados, tirados por padrões de texto. Confirme com "
             "read_file antes de afirmar. Imports de C# e Go não são analisados."
@@ -142,7 +158,8 @@ def validate_analysis(project_id: str, analysis: Analysis) -> dict:
             check(step.evidence, f"flows[{n}].steps[{m}]")
         check_claim(flow.on_error, f"flows[{n}].on_error")
     for n, folder in enumerate(analysis.folders):
-        prefix = mapping.normalize_path(folder.path) + "/"
+        prefix = mapping.normalize_path(folder.path)
+        prefix = f"{prefix}/" if prefix else ""  # "." é a raiz
         if not any(path.startswith(prefix) for path in inventory.files):
             errors.append(f"folders[{n}]: pasta não existe: {folder.path}")
 

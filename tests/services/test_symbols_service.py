@@ -63,3 +63,37 @@ def test_list_routes_filters_by_folder_and_paginates(project_id, monkeypatch):
 
     assert first["next_offset"] == 1
     assert symbols.list_routes(project_id, offset=1)["next_offset"] is None
+
+
+def test_routes_get_the_prefix_from_include_router(monkeypatch):
+    files = {
+        "app/main.py": (
+            'from app.api import api\napp.include_router(api, prefix="/v1")\n'
+        ),
+        "app/api.py": (
+            "from app.routes import users\n"
+            "from app.routes.items import router as items_router\n"
+            "api = APIRouter()\n"
+            'api.include_router(users.router, prefix="/users")\n'
+            "api.include_router(items_router, prefix=settings.ITEMS)\n"
+        ),
+        "app/routes/users.py": '@router.get("/me")\ndef me(): pass\n',
+        "app/routes/items.py": '@router.get("/all")\ndef all(): pass\n',
+    }
+
+    def fake_clone(url, destination, timeout=120):
+        for name, content in files.items():
+            path = destination / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+
+    monkeypatch.setattr(repository, "clone_repository", fake_clone)
+    project = repository.open_repository(URL)
+
+    routes = {r["path"]: r for r in symbols.list_routes(project.project_id)["routes"]}
+    repository.close_repository(project.project_id)
+
+    assert routes["app/routes/users.py"]["route"] == "/v1/users/me"
+    assert "incomplete_prefix" not in routes["app/routes/users.py"]
+    assert routes["app/routes/items.py"]["route"] == "/v1/all"
+    assert routes["app/routes/items.py"]["incomplete_prefix"]

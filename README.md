@@ -94,7 +94,7 @@ Os testes ficam em `tests/`, separados por camada.
 
 - No máximo 5 projetos abertos ao mesmo tempo. As pastas temporárias são apagadas quando o servidor encerra normalmente, mas podem sobrar se o processo for morto.
 - O tamanho do repositório ainda não é limitado. Há apenas o clone raso e o tempo limite de 120 segundos.
-- Símbolos e rotas só em Python, JavaScript, TypeScript, Java e C#. O prefixo da rota só é somado quando está no mesmo arquivo. Caminho escrito em constante fica vazio ou a rota não aparece.
+- Símbolos e rotas só em Python, JavaScript, TypeScript, Java e C#. O prefixo da rota é somado quando está no mesmo arquivo, ou em um `include_router` do Python. Se for uma constante, a rota sai marcada com `incomplete_prefix`. Caminho escrito em constante fica vazio ou a rota não aparece.
 - Os fatos vêm de padrões de texto e são aproximados. Dependências não são calculadas para C# e Go.
 - O validador confere se a prova existe e foi lida, não se ela sustenta a frase.
 - A importância dos arquivos é estimada só pelo nome e pela pasta.

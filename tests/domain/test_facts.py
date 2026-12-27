@@ -1,3 +1,7 @@
+import time
+
+import pytest
+
 from repo_cinema.domain import facts
 
 PATHS = [
@@ -96,3 +100,65 @@ def test_manifest_dependencies():
         "sqlmodel",
     ]
     assert facts.manifest_dependencies("package.json", "[]") == []
+
+
+def test_typescript_esm_import_with_js_extension():
+    assert imports("web/src/main.tsx", 'import "./hooks/useAuth.js"\n') == {
+        "web/src/hooks/useAuth.ts"
+    }
+
+
+def test_comments_inside_parentheses_do_not_hide_names():
+    text = "from app.api import (\n    deps,  # um\n    missing,\n)\n"
+
+    assert facts.python_imported_names(text).keys() == {"deps", "missing"}
+
+
+@pytest.mark.parametrize(
+    ("path", "line"),
+    [
+        ("a.py", "from " + "." * 200_000),
+        ("a.py", "from" + " " * 200_000),
+        ("a.py", "from a import (\n" * 20_000),
+        ("a.ts", "import" + " " * 200_000),
+        ("a.ts", "@Entity(" * 20_000),
+        ("a.py", "class A(" * 20_000),
+    ],
+)
+def test_hostile_text_does_not_freeze_the_analysis(path, line):
+    start = time.perf_counter()
+
+    imports(path, line)
+    facts.tables_in(path, line)
+
+    assert time.perf_counter() - start < 2
+
+
+def test_compose_with_anchor_and_inline_lists():
+    text = """services:
+  db:
+    image: postgres
+  api: &api
+    image: app
+    depends_on: [db]
+    ports: ['80:80', "443:443"]
+  worker: {image: x}
+    image: nao-pertence-a-ninguem
+"""
+    services = facts.compose_services(text)
+
+    assert [s["name"] for s in services] == ["db", "api"]
+    assert services[0]["image"] == "postgres"
+    assert services[1]["depends_on"] == ["db"]
+    assert services[1]["ports"] == ["80:80", "443:443"]
+
+
+@pytest.mark.parametrize("path", ["sample.env", "template.env", "prod.env.example"])
+def test_every_template_file_gives_variable_names(path):
+    assert facts.env_names_in(path, "TOKEN=x\n") == {"TOKEN"}
+
+
+def test_go_environment_variables():
+    text = 'os.Getenv("A_URL"); os.LookupEnv("B_URL")'
+
+    assert facts.env_names_in("a.go", text) == {"A_URL", "B_URL"}

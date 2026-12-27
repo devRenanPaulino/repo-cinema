@@ -10,7 +10,7 @@ import tree_sitter_python
 import tree_sitter_typescript
 from tree_sitter import Language, Node, Parser
 
-from repo_cinema.domain.symbol import Route, Symbol
+from repo_cinema.domain.symbol import Route, RouterInclude, Symbol
 
 _PYTHON = Language(tree_sitter_python.language())
 _JAVASCRIPT = Language(tree_sitter_javascript.language())
@@ -116,7 +116,10 @@ def parse(suffix: str, source: str) -> tuple[list[Symbol], list[Route]]:
                 absolute = language is _CSHARP and route.path.startswith(("/", "~/"))
                 if first < route.line <= last + 1 and not absolute:
                     prefix = class_prefix
-            routes.append(replace(route, path=_join(prefix, route.path)))
+            owner = _decorator_owner(node) if language is _PYTHON else ""
+            routes.append(
+                replace(route, path=join_path(prefix, route.path), router=owner)
+            )
 
     # numa rota encadeada a árvore é visitada de trás para frente
     routes.sort(key=lambda route: route.line)
@@ -147,14 +150,54 @@ def _router_prefixes(root: Node) -> dict[str, str]:
 
 
 def _router_prefix(node: Node, routers: dict[str, str]) -> str:
-    if not routers or node.type != "decorator":
+    return routers.get(_decorator_owner(node), "")
+
+
+def _decorator_owner(node: Node) -> str:
+    # em @router.get("/x"), o dono é "router"
+    if node.type != "decorator" or not node.named_children:
         return ""
 
     function = node.named_children[0].child_by_field_name("function")
     if function is None:
         return ""
 
-    return routers.get(_text(function.child_by_field_name("object")), "")
+    return _text(function.child_by_field_name("object"))
+
+
+def router_includes(source: str) -> list[RouterInclude]:
+    """include_router (FastAPI) e register_blueprint (Flask) de um arquivo Python."""
+    tree = Parser(_PYTHON).parse(source.encode("utf-8"))
+    includes: list[RouterInclude] = []
+
+    for node, _ in _walk(tree.root_node):
+        if node.type != "call":
+            continue
+
+        function = node.child_by_field_name("function")
+        arguments = node.child_by_field_name("arguments")
+        if function is None or function.type != "attribute" or arguments is None:
+            continue
+
+        name = _text(function.child_by_field_name("attribute"))
+        values = _arguments(arguments)
+        if name not in ("include_router", "register_blueprint") or not values:
+            continue
+
+        value = _keyword(arguments, "prefix") or _keyword(arguments, "url_prefix")
+        prefix = ""
+        if value is not None:
+            prefix = _unquote(value) if value.type in _STRING_TYPES else None
+
+        includes.append(
+            RouterInclude(
+                parent=_text(function.child_by_field_name("object")),
+                child=_text(values[0]),
+                prefix=prefix,
+            )
+        )
+
+    return includes
 
 
 def _class_markers(node: Node, language: Language) -> Iterator[tuple[Node, str]]:
@@ -196,7 +239,7 @@ def _class_markers(node: Node, language: Language) -> Iterator[tuple[Node, str]]
                 yield marker, _first_string(arguments) or ""
 
 
-def _join(prefix: str, path: str) -> str:
+def join_path(prefix: str, path: str) -> str:
     if not prefix.strip("/"):
         return path
 

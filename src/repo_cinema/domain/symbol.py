@@ -18,6 +18,10 @@ class Route:
     line: int
     # variável do roteador que declarou a rota (Python), para achar o include_router
     router: str = ""
+    # só em Python: o caminho escrito na rota, sem o prefixo do roteador
+    local: str = ""
+    # o prefixo existe, mas não dá para saber o texto
+    incomplete: bool = False
 
 
 @dataclass(frozen=True)
@@ -28,3 +32,5 @@ class RouterInclude:
     child: str
     # None quando o prefixo é uma constante e não dá para saber o texto
     prefix: str | None
+    # no Flask, o url_prefix daqui substitui o do Blueprint em vez de somar
+    replaces: bool = False

@@ -97,3 +97,77 @@ def test_routes_get_the_prefix_from_include_router(monkeypatch):
     assert "incomplete_prefix" not in routes["app/routes/users.py"]
     assert routes["app/routes/items.py"]["route"] == "/v1/all"
     assert routes["app/routes/items.py"]["incomplete_prefix"]
+
+
+def routes_of(monkeypatch, files):
+    def fake_clone(url, destination, timeout=120):
+        for name, content in files.items():
+            (destination / name).write_text(content, encoding="utf-8")
+
+    monkeypatch.setattr(repository, "clone_repository", fake_clone)
+    project = repository.open_repository(URL)
+    result = symbols.list_routes(project.project_id)["routes"]
+    repository.close_repository(project.project_id)
+
+    return [(r["route"], r.get("incomplete_prefix", False)) for r in result]
+
+
+ME = 'from x import y\n@router.get("/me")\ndef me(): pass\n'
+
+
+def test_prefix_of_an_intermediate_router_is_added(monkeypatch):
+    files = {
+        "api.py": (
+            'import users\napi = APIRouter(prefix="/api")\n'
+            "api.include_router(users.router)\n"
+        ),
+        "users.py": ME,
+    }
+
+    assert routes_of(monkeypatch, files) == [("/api/me", False)]
+
+
+def test_router_mounted_twice_gives_two_routes(monkeypatch):
+    files = {
+        "main.py": (
+            "import users\n"
+            'app.include_router(users.router, prefix="/v1")\n'
+            'app.include_router(users.router, prefix="/v2")\n'
+        ),
+        "users.py": ME,
+    }
+
+    assert routes_of(monkeypatch, files) == [("/v1/me", False), ("/v2/me", False)]
+
+
+def test_flask_url_prefix_replaces_the_blueprint_one(monkeypatch):
+    files = {
+        "main.py": (
+            'from users import bp\napp.register_blueprint(bp, url_prefix="/api")\n'
+        ),
+        "users.py": (
+            'bp = Blueprint("u", __name__, url_prefix="/users")\n'
+            '@bp.route("/me")\ndef me(): pass\n'
+        ),
+    }
+
+    assert routes_of(monkeypatch, files) == [("/api/me", False)]
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {
+            "users.py": "router = APIRouter(prefix=settings.PREFIX)\n" + ME,
+        },
+        {
+            "main.py": (
+                "import users\napp.include_router(users.router, "
+                'prefix=f"{settings.API}/v1")\n'
+            ),
+            "users.py": ME,
+        },
+    ],
+)
+def test_unknown_prefix_is_flagged(monkeypatch, files):
+    assert routes_of(monkeypatch, files) == [("/me", True)]

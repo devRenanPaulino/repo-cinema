@@ -4,11 +4,14 @@ from dataclasses import asdict
 from pathlib import PurePosixPath
 
 from repo_cinema.domain import facts, file_rules
+from repo_cinema.domain.symbol import Route, RouterInclude
 from repo_cinema.infra import code_parser
 from repo_cinema.services import mapping
 from repo_cinema.services.repository import get_project
 
 MAX_SYMBOLS = 500
+# um roteador montado em muitos lugares não pode multiplicar a lista sem limite
+MAX_MOUNTS = 20
 ROUTES_PAGE_SIZE = 200
 
 
@@ -24,9 +27,7 @@ def list_symbols(project_id: str, path: str) -> dict:
     return {
         "path": relative,
         "symbols": [asdict(s) for s in symbols[:MAX_SYMBOLS]],
-        "routes": [
-            {"method": r.method, "path": r.path, "line": r.line} for r in routes
-        ],
+        "routes": [_route_of_file(r) for r in routes],
         "truncated": len(symbols) > MAX_SYMBOLS,
     }
 
@@ -61,12 +62,10 @@ def list_routes(project_id: str, folder: str = "", offset: int = 0) -> dict:
 
 def _scan(project_id: str) -> tuple[list[dict], dict[str, int]]:
     inventory = mapping.inventory_of(get_project(project_id))
-    routes: list[dict] = []
+    found: list[tuple[str, Route]] = []
     not_analyzed: dict[str, int] = {}
     index = facts.FileIndex(inventory.files)
-    # (arquivo, roteador) -> quem inclui: (arquivo, roteador, prefixo)
-    parents: dict[tuple[str, str], tuple[str, str, str | None]] = {}
-    owners: list[tuple[str, str]] = []
+    mounts = _Mounts()
 
     for source in sorted(inventory.files.values(), key=lambda f: f.path):
         suffix = PurePosixPath(source.path).suffix
@@ -86,81 +85,111 @@ def _scan(project_id: str) -> tuple[list[dict], dict[str, int]]:
             continue
 
         if suffix == ".py":
-            _collect_includes(source.path, text, index, parents)
+            mounts.add_file(source.path, text, index)
 
-        for route in _parse(suffix, text)[1]:
-            owners.append((source.path, route.router))
-            routes.append(
-                {
-                    "method": route.method,
-                    "route": route.path,
-                    "path": source.path,
-                    "line": route.line,
-                }
-            )
+        found += [(source.path, route) for route in _parse(suffix, text)[1]]
 
+    routes: list[dict] = []
     # só agora todos os include_router do projeto são conhecidos
-    for route, owner in zip(routes, owners, strict=True):
-        prefix, complete = _included_prefix(owner, parents)
-        route["route"] = code_parser.join_path(prefix, route["route"])
-        if not complete:
-            route["incomplete_prefix"] = True
+    for path, route in found:
+        paths = [(route.path, not route.incomplete)]
+        if path.endswith(".py"):
+            paths = [
+                (code_parser.join_path(prefix, route.local), complete)
+                for prefix, complete in mounts.prefixes((path, route.router))
+            ]
+
+        for full_path, complete in paths:
+            item = {
+                "method": route.method,
+                "route": full_path,
+                "path": path,
+                "line": route.line,
+            }
+            if not complete:
+                item["incomplete_prefix"] = True
+            routes.append(item)
 
     return routes, not_analyzed
 
 
-def _collect_includes(
+class _Mounts:
+    """Onde cada roteador Python foi declarado e incluído: (arquivo, variável)."""
+
+    def __init__(self) -> None:
+        self._own: dict[tuple[str, str], str | None] = {}
+        self._parents: dict[tuple[str, str], list[tuple[str, RouterInclude]]] = {}
+
+    def add_file(self, path: str, text: str, index: facts.FileIndex) -> None:
+        for name, prefix in code_parser.router_prefixes(text).items():
+            self._own[path, name] = prefix
+
+        includes = code_parser.router_includes(text)
+        if not includes:
+            return
+
+        imported = facts.python_imported_names(text)
+        for include in includes:
+            child = _router_of(path, include.child, imported, index)
+            self._parents.setdefault(child, []).append((path, include))
+
+    def prefixes(
+        self, router: tuple[str, str], seen: frozenset = frozenset()
+    ) -> list[tuple[str, bool]]:
+        """Um prefixo por montagem. O segundo valor diz se ele está completo."""
+        if router in seen:
+            return [("", True)]
+
+        own = self._own.get(router, "")
+        if router not in self._parents:
+            return [(own or "", own is not None)]
+
+        found: list[tuple[str, bool]] = []
+        for path, include in self._parents[router]:
+            kept = "" if include.replaces else own
+            for above, complete in self.prefixes(
+                (path, include.parent), seen | {router}
+            ):
+                prefix = code_parser.join_path(above, include.prefix or "")
+                prefix = code_parser.join_path(prefix, kept or "")
+                known = include.prefix is not None and kept is not None
+                found.append((prefix, complete and known))
+
+        return list(dict.fromkeys(found))[:MAX_MOUNTS]
+
+
+def _router_of(
     path: str,
-    text: str,
+    expression: str,
+    imported: dict[str, tuple[str, str | None]],
     index: facts.FileIndex,
-    parents: dict[tuple[str, str], tuple[str, str, str | None]],
-) -> None:
-    includes = code_parser.router_includes(text)
-    if not includes:
-        return
+) -> tuple[str, str]:
+    """Qual roteador include_router(expression) está montando."""
+    head, _, attribute = expression.rpartition(".")
 
-    imported = facts.python_imported_names(text)
+    if head and head in imported:  # users.router
+        module, name = imported[head]
+        if name is not None:
+            separator = "" if module.endswith(".") else "."
+            module = f"{module}{separator}{name}"
+        target = facts.python_target(path, module, index)
+        if target:
+            return target, attribute
+    elif not head and attribute in imported:  # from x import router as y
+        module, name = imported[attribute]
+        target = facts.python_target(path, module, index)
+        if target and name:
+            return target, name
 
-    for include in includes:
-        head, _, attribute = include.child.rpartition(".")
-        child = (path, include.child)  # roteador declarado no próprio arquivo
-
-        if head and head in imported:  # users.router
-            module, name = imported[head]
-            if name is not None:
-                separator = "" if module.endswith(".") else "."
-                module = f"{module}{separator}{name}"
-            target = facts.python_target(path, module, index)
-            if target:
-                child = (target, attribute)
-        elif not head and attribute in imported:  # from x import router as y
-            module, name = imported[attribute]
-            target = facts.python_target(path, module, index)
-            if target and name:
-                child = (target, name)
-
-        parents.setdefault(child, (path, include.parent, include.prefix))
+    return path, expression  # declarado no próprio arquivo
 
 
-def _included_prefix(
-    owner: tuple[str, str],
-    parents: dict[tuple[str, str], tuple[str, str, str | None]],
-) -> tuple[str, bool]:
-    """Soma os prefixos até a aplicação. O segundo valor diz se está completo."""
-    prefix = ""
-    complete = True
-    seen: set[tuple[str, str]] = set()
+def _route_of_file(route: Route) -> dict:
+    item = {"method": route.method, "path": route.path, "line": route.line}
+    if route.incomplete:
+        item["incomplete_prefix"] = True
 
-    while owner in parents and owner not in seen:
-        seen.add(owner)
-        path, parent, added = parents[owner]
-        if added is None:
-            complete = False
-        else:
-            prefix = code_parser.join_path(added, prefix) if prefix else added
-        owner = (path, parent)
-
-    return prefix, complete
+    return item
 
 
 def _parse(suffix: str, text: str):

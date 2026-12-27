@@ -94,7 +94,7 @@ def parse(suffix: str, source: str) -> tuple[list[Symbol], list[Route]]:
     routes: list[Route] = []
 
     # prefixo declarado no roteador (Python) ou na classe (Java, C#, NestJS)
-    routers = _router_prefixes(tree.root_node) if language is _PYTHON else {}
+    routers = _declared_prefixes(tree.root_node) if language is _PYTHON else {}
     classes: list[tuple[int, int, str]] = []
     class_markers: set[int] = set()
 
@@ -110,25 +110,32 @@ def parse(suffix: str, source: str) -> tuple[list[Symbol], list[Route]]:
 
         route = None if node.id in class_markers else _route_of(node, language)
         if route is not None:
-            prefix = _router_prefix(node, routers)
+            if language is _PYTHON:
+                routes.append(_with_router_prefix(route, node, routers))
+                continue
+
+            prefix = ""
             for first, last, class_prefix in classes:
                 # em C#, um caminho com "/" na frente ignora o da classe
                 absolute = language is _CSHARP and route.path.startswith(("/", "~/"))
                 if first < route.line <= last + 1 and not absolute:
                     prefix = class_prefix
-            owner = _decorator_owner(node) if language is _PYTHON else ""
-            routes.append(
-                replace(route, path=join_path(prefix, route.path), router=owner)
-            )
+            routes.append(replace(route, path=join_path(prefix, route.path)))
 
     # numa rota encadeada a árvore é visitada de trás para frente
     routes.sort(key=lambda route: route.line)
     return symbols, routes
 
 
-def _router_prefixes(root: Node) -> dict[str, str]:
+def router_prefixes(source: str) -> dict[str, str | None]:
+    """Prefixo de cada roteador declarado no arquivo Python. None: não é literal."""
+    tree = Parser(_PYTHON).parse(source.encode("utf-8"))
+    return _declared_prefixes(tree.root_node)
+
+
+def _declared_prefixes(root: Node) -> dict[str, str | None]:
     # router = APIRouter(prefix="/users") ou bp = Blueprint(..., url_prefix="/x")
-    prefixes: dict[str, str] = {}
+    prefixes: dict[str, str | None] = {}
 
     for node, _ in _walk(root):
         if node.type != "assignment":
@@ -144,13 +151,34 @@ def _router_prefixes(root: Node) -> dict[str, str]:
 
         prefix = _keyword(arguments, "prefix") or _keyword(arguments, "url_prefix")
         if prefix is not None:
-            prefixes[_text(node.child_by_field_name("left"))] = _literal(prefix)
+            prefixes[_text(node.child_by_field_name("left"))] = _plain_string(prefix)
 
     return prefixes
 
 
-def _router_prefix(node: Node, routers: dict[str, str]) -> str:
-    return routers.get(_decorator_owner(node), "")
+def _plain_string(node: Node) -> str | None:
+    # f"{settings.API}/v1" é texto, mas o valor só existe quando o código roda
+    if node.type not in _STRING_TYPES or any(
+        child.type == "interpolation" for child in node.named_children
+    ):
+        return None
+
+    return _unquote(node)
+
+
+def _with_router_prefix(
+    route: Route, node: Node, routers: dict[str, str | None]
+) -> Route:
+    owner = _decorator_owner(node)
+    prefix = routers.get(owner, "")
+
+    return replace(
+        route,
+        path=join_path(prefix or "", route.path),
+        router=owner,
+        local=route.path,
+        incomplete=prefix is None,
+    )
 
 
 def _decorator_owner(node: Node) -> str:
@@ -185,15 +213,13 @@ def router_includes(source: str) -> list[RouterInclude]:
             continue
 
         value = _keyword(arguments, "prefix") or _keyword(arguments, "url_prefix")
-        prefix = ""
-        if value is not None:
-            prefix = _unquote(value) if value.type in _STRING_TYPES else None
 
         includes.append(
             RouterInclude(
                 parent=_text(function.child_by_field_name("object")),
                 child=_text(values[0]),
-                prefix=prefix,
+                prefix="" if value is None else _plain_string(value),
+                replaces=name == "register_blueprint" and value is not None,
             )
         )
 

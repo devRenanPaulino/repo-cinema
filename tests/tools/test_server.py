@@ -27,6 +27,8 @@ def test_server_exposes_the_tools():
         "close_repository",
         "map_repository",
         "read_file",
+        "list_symbols",
+        "list_routes",
     }
 
 

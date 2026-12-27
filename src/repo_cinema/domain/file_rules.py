@@ -147,7 +147,7 @@ _LANGUAGES = {
     ".yaml": "YAML",
     ".yml": "YAML",
 }
-_CODE_LANGUAGES = frozenset(_LANGUAGES.values()) - {
+CODE_LANGUAGES = frozenset(_LANGUAGES.values()) - {
     "JSON",
     "Markdown",
     "TOML",
@@ -279,7 +279,7 @@ def role_of(path: PurePosixPath) -> Role:
     """Estima a importância do arquivo pelo nome e pela pasta."""
     name = path.name.lower()
     folders = {part.lower() for part in path.parts[:-1]}
-    is_code = language_of(path) in _CODE_LANGUAGES
+    is_code = language_of(path) in CODE_LANGUAGES
 
     if name.startswith("readme"):
         return Role.DOCS

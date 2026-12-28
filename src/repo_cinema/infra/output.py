@@ -6,9 +6,9 @@ from pathlib import Path
 
 def output_dir(name: str) -> Path:
     root = os.getenv("REPO_CINEMA_OUTPUT", "").strip()
-    base = Path(root) if root else Path.home() / "repo-cinema-output"
+    base = Path(root).expanduser() if root else Path.home() / "repo-cinema-output"
     # o Windows ignora ponto no fim do nome; no começo, a pasta fica escondida
-    return base / (name.strip(".") or "projeto")
+    return base.resolve() / (name.strip(".") or "projeto")
 
 
 def save(name: str, filename: str, content: str) -> Path:

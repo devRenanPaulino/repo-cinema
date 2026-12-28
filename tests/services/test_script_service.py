@@ -121,7 +121,7 @@ def test_prepare_gives_instructions_and_material(analyzed):
 
     assert "overview" in result["instructions"]
     assert result["material"]["components"][0]["id"] == "api"
-    assert "operations" not in result["material"]
+    assert list(result["material"]["operations"]) == ["observability"]
 
 
 def test_valid_script_becomes_a_storyboard_with_real_code(analyzed):
@@ -200,3 +200,30 @@ def test_captions_are_short_and_keep_every_word():
 def test_output_folder_name_cannot_hide_or_escape(output_folder):
     assert output.output_dir(".github") == output_folder / "github"
     assert output.output_dir("...") == output_folder / "projeto"
+
+
+def test_report_is_still_returned_when_it_cannot_be_saved(project_id, monkeypatch):
+    def broken(*args):
+        raise OSError("sem permissão em C:/Users/alguem")
+
+    monkeypatch.setattr(output, "save", broken)
+    mapping.read_file(project_id, "main.py")
+
+    result = architecture.validate_analysis(
+        project_id, Analysis.model_validate(ANALYSIS)
+    )
+
+    assert result["valid"]
+    assert result["report"].startswith("# projeto")
+    assert result["saved_to"] is None
+    assert "alguem" not in str(result["warnings"])
+
+
+@pytest.mark.parametrize("root", ["~/videos", "videos"])
+def test_output_folder_from_the_environment_is_absolute(monkeypatch, tmp_path, root):
+    monkeypatch.setenv("REPO_CINEMA_OUTPUT", root)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+
+    assert output.output_dir("app") == tmp_path.resolve() / "videos" / "app"

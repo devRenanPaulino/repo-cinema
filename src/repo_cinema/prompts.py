@@ -25,10 +25,12 @@ em vez de inventar.
 atualize a análise com o que aprendeu e chame validate_analysis de novo. O documento \
 é sempre o report da última chamada.
 5. Chame prepare_script, escreva o roteiro do vídeo seguindo as instruções que vierem \
-e envie com validate_script até valid ser verdadeiro. Trate os warnings.
+e envie com validate_script até valid ser verdadeiro. Trate os warnings. Se a tool \
+falhar ao gravar o roteiro, avise o usuário e siga para o passo 6, sem insistir.
 6. Feche com close_repository. Na resposta, não copie nem reescreva o relatório: diga \
 onde os arquivos foram gravados (saved_to), a duração do vídeo e, em até cinco linhas, \
-o que o projeto é e os principais riscos.
+o que o projeto é e os principais riscos. Exceção: se o saved_to de validate_analysis \
+vier vazio, o relatório não está no disco; então mostre o report inteiro, como veio.
 
 Ao escrever a análise: frases curtas, uma ideia por frase, sem repetir a mesma \
 informação em duas seções. Explique em poucas palavras cada termo técnico na primeira \
@@ -54,7 +56,8 @@ pessoa vai saber ao final, e só então apresente as peças.
 peça faz e o que ela entrega à próxima. Depois, o que acontece quando falha.
 3. data: o que é gravado, onde e o que não é.
 4. risk: até três, os mais graves, um por cena. Comece pela dúvida de quem assiste \
-("e se o banco cair?"), e então o efeito, o motivo técnico e como perceber.
+("e se o banco cair?"), e então o efeito, o motivo técnico e como perceber, pelo que o material diz sobre \
+observabilidade; se não há como perceber, diga isso.
 5. change: por onde começar uma mudança e, quando o material mostrar, o que mais ela \
 afeta. Termine respondendo à pergunta da abertura.
 

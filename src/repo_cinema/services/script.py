@@ -15,14 +15,15 @@ from repo_cinema.services.repository import Project, get_project
 LONG_VIDEO_SECONDS = 8 * 60
 
 _MATERIAL = {
-    "summary",
-    "components",
-    "connections",
-    "flows",
-    "data",
-    "decisions",
-    "failures",
-    "how_to_change",
+    "summary": True,
+    "components": True,
+    "connections": True,
+    "flows": True,
+    "data": True,
+    "decisions": True,
+    "failures": True,
+    "how_to_change": True,
+    "operations": {"observability"},
 }
 
 

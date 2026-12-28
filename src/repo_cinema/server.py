@@ -5,6 +5,7 @@ from repo_cinema.services.repository import close_all_repositories
 from repo_cinema.tools.architecture import analyze_architecture, validate_analysis
 from repo_cinema.tools.mapping import map_repository, read_file
 from repo_cinema.tools.repository import close_repository, open_repository
+from repo_cinema.tools.script import prepare_script, validate_script
 from repo_cinema.tools.symbols import list_routes, list_symbols
 
 mcp = MCPServer("repo-cinema")
@@ -16,6 +17,8 @@ mcp.tool()(list_symbols)
 mcp.tool()(list_routes)
 mcp.tool()(analyze_architecture)
 mcp.tool()(validate_analysis)
+mcp.tool()(prepare_script)
+mcp.tool()(validate_script)
 mcp.prompt()(explain_architecture)
 
 

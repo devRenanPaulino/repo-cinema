@@ -31,6 +31,8 @@ def test_server_exposes_the_tools():
         "list_routes",
         "analyze_architecture",
         "validate_analysis",
+        "prepare_script",
+        "validate_script",
     }
 
 
@@ -103,3 +105,4 @@ def test_server_offers_the_architecture_prompt():
 
     assert "https://github.com/dono/projeto" in text
     assert "validate_analysis" in text
+    assert "validate_script" in text

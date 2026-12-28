@@ -1,0 +1,202 @@
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from repo_cinema.domain import storyboard
+from repo_cinema.domain.analysis import Analysis
+from repo_cinema.domain.script import Script
+from repo_cinema.infra import output
+from repo_cinema.services import architecture, mapping, repository, script
+
+URL = "https://github.com/dono/projeto"
+EVIDENCE = [{"path": "main.py", "start_line": 1, "end_line": 2}]
+FACT = {"text": "está no código", "kind": "fact", "evidence": EVIDENCE}
+UNKNOWN = {"text": "não encontrei", "kind": "unknown"}
+ANALYSIS = {
+    "summary": "Uma API que grava usuários no banco.",
+    "folders": [{"path": ".", "purpose": "tudo"}],
+    "components": [
+        {
+            "id": key,
+            "name": key.upper(),
+            "kind": "service",
+            "responsibility": "faz algo",
+            "evidence": EVIDENCE,
+        }
+        for key in ("api", "db", "mail")
+    ],
+    "connections": [
+        {
+            "source": "api",
+            "target": "db",
+            "protocol": "SQL",
+            "data": "usuário",
+            "evidence": EVIDENCE,
+        }
+    ],
+    "flows": [
+        {
+            "name": "Cadastro",
+            "steps": [{"component": "api", "action": "recebe", "evidence": EVIDENCE}]
+            * 2,
+            "on_error": UNKNOWN,
+        }
+    ],
+    "data": [FACT],
+    "decisions": [
+        {"choice": "um banco", "gain": "simples", "cost": "gargalo", "reason": UNKNOWN}
+    ]
+    * 2,
+    "failures": [{"trigger": "banco cai", "effect": FACT}] * 2,
+    "operations": {
+        key: [UNKNOWN]
+        for key in ("configuration", "deploy", "ci", "observability", "tests")
+    },
+    "how_to_change": [FACT],
+    "unknowns": [{"question": "Aguenta carga?", "reason": "Não rodei nada"}],
+}
+SCENE = {
+    "title": "A API",
+    "narration": "A API recebe o pedido. Depois ela grava o usuário no banco.",
+    "highlight": ["api"],
+}
+SCRIPT = {
+    "title": "Como o projeto funciona",
+    "chapters": [
+        {"topic": topic, "title": f"Parte {topic}", "scenes": [copy.deepcopy(SCENE)]}
+        for topic in ("overview", "flow", "data", "risk", "change")
+    ],
+}
+
+
+@pytest.fixture
+def project_id(monkeypatch):
+    def fake_clone(url, destination, timeout=120):
+        (destination / "main.py").write_bytes(b"import os\r\nprint('oi')\r\n")
+
+    monkeypatch.setattr(repository, "clone_repository", fake_clone)
+    project = repository.open_repository(URL)
+
+    yield project.project_id
+
+    repository.close_repository(project.project_id)
+
+
+@pytest.fixture
+def analyzed(project_id):
+    mapping.read_file(project_id, "main.py")
+    result = architecture.validate_analysis(
+        project_id, Analysis.model_validate(ANALYSIS)
+    )
+    assert result["valid"], result["errors"]
+    return project_id
+
+
+def validate(project_id, change=None):
+    data = copy.deepcopy(SCRIPT)
+    if change:
+        change(data)
+    return script.validate_script(project_id, Script.model_validate(data))
+
+
+def first_scene(data):
+    return data["chapters"][0]["scenes"][0]
+
+
+def test_script_needs_a_validated_analysis(project_id):
+    with pytest.raises(ValueError, match="validate_analysis"):
+        script.prepare_script(project_id)
+
+
+def test_report_is_saved_for_the_user(analyzed, output_folder):
+    text = (output_folder / "projeto" / "relatorio.md").read_text(encoding="utf-8")
+
+    assert text.startswith("# projeto")
+
+
+def test_prepare_gives_instructions_and_material(analyzed):
+    result = script.prepare_script(analyzed)
+
+    assert "overview" in result["instructions"]
+    assert result["material"]["components"][0]["id"] == "api"
+    assert "operations" not in result["material"]
+
+
+def test_valid_script_becomes_a_storyboard_with_real_code(analyzed):
+    def add_code(data):
+        first_scene(data)["code"] = {
+            "path": "main.py",
+            "start_line": 1,
+            "end_line": 2,
+        }
+
+    result = validate(analyzed, add_code)
+
+    assert result["valid"], result["errors"]
+    board = json.loads(Path(result["saved_to"]).read_text(encoding="utf-8"))
+    scene = board["chapters"][0]["scenes"][0]
+    assert scene["code"]["lines"] == ["import os", "print('oi')"]
+    assert board["duration"] == result["duration_seconds"] == 25.0
+    assert scene["captions"][0]["start"] == 0.0
+    assert scene["captions"][-1]["end"] == scene["duration"]
+    assert result["warnings"] == ["Peças que nunca aparecem: DB, MAIL"]
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda d: d["chapters"][3].update(topic="data"), "faltam capítulos"),
+        (lambda d: d["chapters"].reverse(), "a ordem dos capítulos"),
+        (lambda d: first_scene(d).update(highlight=["fila"]), "inexistente"),
+        (lambda d: first_scene(d).update(highlight=[]), "não mostra nada"),
+        (
+            lambda d: first_scene(d).update(narration="a " * 51),
+            "palavras",
+        ),
+        (
+            lambda d: first_scene(d).update(
+                arrows=[{"source": "api", "target": "mail", "label": "x"}]
+            ),
+            "não liga",
+        ),
+        (
+            lambda d: first_scene(d).update(
+                code={"path": "main.py", "start_line": 1, "end_line": 40}
+            ),
+            "passa de 14 linhas",
+        ),
+        (
+            lambda d: first_scene(d).update(
+                code={"path": "../x.py", "start_line": 1, "end_line": 2}
+            ),
+            "não existe no mapa",
+        ),
+    ],
+)
+def test_broken_scripts_are_rejected(
+    analyzed, output_folder, change, message, monkeypatch
+):
+    monkeypatch.setattr(script.contract, "MAX_WORDS_PER_SCENE", 50)
+
+    result = validate(analyzed, change)
+
+    assert not result["valid"]
+    assert any(message in error for error in result["errors"]), result["errors"]
+    assert not (output_folder / "projeto" / "storyboard.json").exists()
+
+
+def test_captions_are_short_and_keep_every_word():
+    narration = "uma " * 25 + "fim. Outra frase curta."
+
+    parts = storyboard.captions(narration)
+
+    assert all(len(p.split()) <= storyboard.MAX_CAPTION_WORDS for p in parts)
+    assert " ".join(parts) == " ".join(narration.split())
+    assert parts[-1] == "Outra frase curta."
+
+
+def test_output_folder_name_cannot_hide_or_escape(output_folder):
+    assert output.output_dir(".github") == output_folder / "github"
+    assert output.output_dir("...") == output_folder / "projeto"

@@ -5,6 +5,7 @@ from pathlib import PurePosixPath
 
 from repo_cinema.domain import facts, file_rules, report
 from repo_cinema.domain.analysis import Analysis, Claim, Evidence
+from repo_cinema.infra import output
 from repo_cinema.services import mapping
 from repo_cinema.services.repository import Project, get_project
 
@@ -108,30 +109,31 @@ def analyze_architecture(project_id: str) -> dict:
     return result
 
 
+def evidence_error(project: Project, item: Evidence) -> str | None:
+    """Por que este trecho não serve de prova, ou None se serve."""
+    path = mapping.normalize_path(item.path)
+    source = mapping.inventory_of(project).files.get(path)
+    if source is None:
+        return f"arquivo não existe no mapa: {item.path}"
+    if not item.start_line <= item.end_line <= (source.lines or 0):
+        return f"linhas {item.start_line}-{item.end_line} inválidas em {path}"
+
+    read = project.cache.get("read", {}).get(path, set())
+    if not set(range(item.start_line, item.end_line + 1)) <= read:
+        return f"{path}:{item.start_line}-{item.end_line} não foi lido com read_file"
+    return None
+
+
 def validate_analysis(project_id: str, analysis: Analysis) -> dict:
     project = get_project(project_id)
     inventory = mapping.inventory_of(project)
-    read = project.cache.get("read", {})
     errors: list[str] = []
 
     def check(evidence: list[Evidence], where: str) -> None:
         for item in evidence:
-            path = mapping.normalize_path(item.path)
-            source = inventory.files.get(path)
-            if source is None:
-                errors.append(f"{where}: arquivo não existe no mapa: {item.path}")
-            elif not item.start_line <= item.end_line <= (source.lines or 0):
-                errors.append(
-                    f"{where}: linhas {item.start_line}-{item.end_line} inválidas "
-                    f"em {path}"
-                )
-            elif not set(range(item.start_line, item.end_line + 1)) <= read.get(
-                path, set()
-            ):
-                errors.append(
-                    f"{where}: {path}:{item.start_line}-{item.end_line} não foi lido "
-                    "com read_file"
-                )
+            error = evidence_error(project, item)
+            if error:
+                errors.append(f"{where}: {error}")
 
     def check_claim(claim: Claim, where: str) -> None:
         if claim.kind == "fact" and not claim.evidence:
@@ -176,13 +178,27 @@ def validate_analysis(project_id: str, analysis: Analysis) -> dict:
 
     coverage = _coverage(project, analysis)
 
-    return {
+    result = {
         "valid": not errors,
         "errors": errors[:MAX_ERRORS],
         "total_errors": len(errors),
         "warnings": _warnings(coverage),
-        "report": None if errors else report.render(project.name, analysis, coverage),
+        "report": None,
+        "saved_to": None,
     }
+    if errors:
+        return result
+
+    # o roteiro do vídeo parte desta análise
+    project.cache["analysis"] = analysis
+    result["report"] = report.render(project.name, analysis, coverage)
+    try:
+        path = output.save(project.name, "relatorio.md", result["report"])
+        result["saved_to"] = str(path)
+    except OSError:
+        result["warnings"].append("Não consegui gravar o relatorio.md no disco")
+
+    return result
 
 
 def _coverage(project: Project, analysis: Analysis) -> report.Coverage:

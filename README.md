@@ -2,7 +2,7 @@
 
 Transforma um repositório de código em um vídeo curto que explica a arquitetura do sistema.
 
-> **Status:** em construção. Já funcionam a validação da URL, a pasta temporária e o clone. O servidor MCP já abre, mapeia, lê e fecha repositórios. O roteiro e o vídeo ainda não foram implementados.
+> **Status:** em construção. Já funcionam a validação da URL, a pasta temporária e o clone. O servidor MCP já analisa repositórios, gera o relatório e o roteiro do vídeo (`storyboard.json`). O player, a voz e o `.mp4` ainda não foram implementados.
 
 ## A ideia
 
@@ -62,7 +62,12 @@ server.py  ->  tools  ->  services  ->  domain e infra
 | `server.py` | Cria o servidor MCP e registra as tools | pronto |
 | `tools/repository.py` | Tools que a LLM chama para abrir o repositório | pronto |
 | `services/repository.py` | Junta os passos: validar a URL, clonar e guardar o projeto em memória | pronto |
-| `prompts.py` | Roteiro de investigação (`explain_architecture`) | pronto |
+| `prompts.py` | Roteiro de investigação (`explain_architecture`) e instruções do vídeo | pronto |
+| `tools/script.py` | Tools `prepare_script` e `validate_script` | pronto |
+| `services/script.py` | Confere o roteiro e grava o storyboard | pronto |
+| `domain/script.py` | O que um roteiro precisa ter | pronto |
+| `domain/storyboard.py` | Tempos e legendas de cada cena | pronto |
+| `infra/output.py` | Grava os arquivos entregues ao usuário | pronto |
 | `tools/architecture.py` | Tools `analyze_architecture` e `validate_analysis` | pronto |
 | `services/architecture.py` | Reúne os fatos e valida a análise | pronto |
 | `domain/facts.py` | Imports, tabelas, serviços e variáveis, sem IA | pronto |
@@ -92,6 +97,8 @@ Os testes ficam em `tests/`, separados por camada.
 
 ## Limites atuais
 
+- O roteiro pode mostrar trechos de código. Revise antes de compartilhar um vídeo de um repositório privado.
+- Repositórios com o mesmo nome, de donos diferentes, usam a mesma pasta de saída.
 - No máximo 5 projetos abertos ao mesmo tempo. As pastas temporárias são apagadas quando o servidor encerra normalmente, mas podem sobrar se o processo for morto.
 - O tamanho do repositório ainda não é limitado. Há apenas o clone raso e o tempo limite de 120 segundos.
 - Símbolos e rotas só em Python, JavaScript, TypeScript, Java e C#. O prefixo da rota é somado quando está no mesmo arquivo, ou em um `include_router` do Python. Se for uma constante, a rota sai marcada com `incomplete_prefix`. Caminho escrito em constante fica vazio ou a rota não aparece.
@@ -134,9 +141,11 @@ uv run repo-cinema
 
 O último comando inicia o servidor MCP e fica esperando uma ferramenta se conectar. Use `Ctrl+C` para sair.
 
-Tools disponíveis: `open_repository` (recebe a URL e devolve `project_id`), `map_repository` (lista os arquivos por importância), `read_file` (devolve um arquivo com linhas numeradas), `list_symbols` (classes e funções de um arquivo), `list_routes` (rotas HTTP do projeto), `analyze_architecture` (fatos do repositório), `validate_analysis` (confere a análise e monta o relatório) e `close_repository` (apaga a pasta temporária).
+Tools disponíveis: `open_repository` (recebe a URL e devolve `project_id`), `map_repository` (lista os arquivos por importância), `read_file` (devolve um arquivo com linhas numeradas), `list_symbols` (classes e funções de um arquivo), `list_routes` (rotas HTTP do projeto), `analyze_architecture` (fatos do repositório), `validate_analysis` (confere a análise e monta o relatório), `prepare_script` (instruções e material do roteiro), `validate_script` (confere o roteiro e grava o storyboard) e `close_repository` (apaga a pasta temporária).
 
 O relatório segue sempre o mesmo modelo, montado pelo servidor: visão geral com diagrama, como as peças conversam, fluxos, dados, decisões, riscos, operação, por onde mudar, pastas, o que ficou de fora (com a cobertura da leitura) e a lista de onde conferir cada afirmação.
+
+O `relatorio.md` e o `storyboard.json` são gravados em `repo-cinema-output/<nome-do-repositório>`, na sua pasta de usuário, e continuam lá depois que o clone é apagado. A variável `REPO_CINEMA_OUTPUT` muda o local. Rodar de novo substitui os arquivos.
 
 No cliente, use o prompt `explain_architecture` com a URL. No Claude Code:
 

@@ -1,0 +1,163 @@
+"""Etapa do roteiro: entrega o material à LLM, confere o que volta e grava."""
+
+import json
+
+from repo_cinema import prompts
+from repo_cinema.domain import script as contract
+from repo_cinema.domain import storyboard
+from repo_cinema.domain.analysis import Analysis, Evidence
+from repo_cinema.domain.script import Script
+from repo_cinema.infra import output
+from repo_cinema.services import architecture, mapping
+from repo_cinema.services.repository import Project, get_project
+
+# acima disto o vídeo começa a cansar
+LONG_VIDEO_SECONDS = 8 * 60
+
+_MATERIAL = {
+    "summary",
+    "components",
+    "connections",
+    "flows",
+    "data",
+    "decisions",
+    "failures",
+    "how_to_change",
+}
+
+
+def prepare_script(project_id: str) -> dict:
+    project = get_project(project_id)
+
+    return {
+        "instructions": prompts.script_instructions(),
+        "material": _analysis_of(project).model_dump(include=_MATERIAL),
+    }
+
+
+def validate_script(project_id: str, script: Script) -> dict:
+    project = get_project(project_id)
+    analysis = _analysis_of(project)
+    errors: list[str] = []
+    code: dict[tuple[int, int], dict] = {}
+
+    _check_topics(script, errors)
+
+    ids = {c.id for c in analysis.components}
+    linked = {frozenset((c.source, c.target)) for c in analysis.connections}
+
+    for c, chapter in enumerate(script.chapters):
+        for s, scene in enumerate(chapter.scenes):
+            where = f"chapters[{c}].scenes[{s}]"
+            words = len(scene.narration.split())
+            if words > contract.MAX_WORDS_PER_SCENE:
+                errors.append(
+                    f"{where}: narração com {words} palavras; o máximo é "
+                    f"{contract.MAX_WORDS_PER_SCENE}. Divida a cena."
+                )
+            if not (scene.highlight or scene.arrows or scene.bullets or scene.code):
+                errors.append(f"{where}: a cena não mostra nada na tela")
+
+            errors += [
+                f"{where}: componente inexistente: {value}"
+                for value in scene.highlight
+                if value not in ids
+            ]
+            errors += [
+                f"{where}: a análise não liga {a.source} a {a.target}"
+                for a in scene.arrows
+                if frozenset((a.source, a.target)) not in linked
+            ]
+
+            if scene.code:
+                cut, error = _cut(project, scene.code)
+                if error:
+                    errors.append(f"{where}: {error}")
+                else:
+                    code[c, s] = cut
+
+    result = {
+        "valid": not errors,
+        "errors": errors[: architecture.MAX_ERRORS],
+        "total_errors": len(errors),
+        "warnings": [],
+    }
+    if errors:
+        return result
+
+    board = storyboard.build(project.name, analysis, script, code)
+    result["warnings"] = _warnings(analysis, script, board["duration"])
+    result["duration_seconds"] = board["duration"]
+    result["scenes"] = sum(len(c.scenes) for c in script.chapters)
+    path = output.save(
+        project.name,
+        "storyboard.json",
+        json.dumps(board, ensure_ascii=False, indent=2),
+    )
+    result["saved_to"] = str(path)
+    return result
+
+
+def _analysis_of(project: Project) -> Analysis:
+    analysis = project.cache.get("analysis")
+    if analysis is None:
+        raise ValueError(
+            "Ainda não há análise validada. Chame validate_analysis até valid ser "
+            "verdadeiro."
+        )
+    return analysis
+
+
+def _check_topics(script: Script, errors: list[str]) -> None:
+    topics = [chapter.topic for chapter in script.chapters]
+
+    missing = [topic for topic in contract.TOPICS if topic not in topics]
+    if missing:
+        errors.append(f"faltam capítulos com topic: {', '.join(missing)}")
+
+    if topics != sorted(topics, key=contract.TOPICS.index):
+        errors.append(f"a ordem dos capítulos é: {', '.join(contract.TOPICS)}")
+
+
+def _cut(project: Project, cut: contract.CodeCut) -> tuple[dict | None, str | None]:
+    if cut.end_line - cut.start_line >= contract.MAX_CODE_LINES:
+        return None, f"o trecho de código passa de {contract.MAX_CODE_LINES} linhas"
+
+    evidence = Evidence(**cut.model_dump())
+    error = architecture.evidence_error(project, evidence)
+    if error:
+        return None, error
+
+    path, text = mapping.load_text(project.project_id, cut.path)
+    lines = mapping.split_lines(text)[cut.start_line - 1 : cut.end_line]
+    return {"path": path, "start_line": cut.start_line, "lines": lines}, None
+
+
+def _warnings(analysis: Analysis, script: Script, seconds: float) -> list[str]:
+    warnings: list[str] = []
+
+    flow_chapters = sum(chapter.topic == "flow" for chapter in script.chapters)
+    if flow_chapters < len(analysis.flows):
+        warnings.append(
+            f"A análise tem {len(analysis.flows)} fluxos e o vídeo, "
+            f"{flow_chapters} capítulos de fluxo"
+        )
+
+    shown = {
+        value
+        for chapter in script.chapters
+        for scene in chapter.scenes
+        for value in [
+            *scene.highlight,
+            *(a.source for a in scene.arrows),
+            *(a.target for a in scene.arrows),
+        ]
+    }
+    unused = [c.name for c in analysis.components if c.id not in shown]
+    if unused:
+        warnings.append(f"Peças que nunca aparecem: {', '.join(unused)}")
+
+    if seconds > LONG_VIDEO_SECONDS:
+        warnings.append(f"O vídeo passa de {LONG_VIDEO_SECONDS // 60} minutos")
+
+    return warnings

@@ -28,6 +28,8 @@ class SourceFile:
 class Inventory:
     files: dict[str, SourceFile]
     truncated: bool
+    # nomes dos arquivos que ficaram de fora por poderem guardar segredos
+    hidden: tuple[str, ...] = ()
 
 
 def map_repository(project_id: str, folder: str = "", offset: int = 0) -> dict:
@@ -80,6 +82,8 @@ def map_repository(project_id: str, folder: str = "", offset: int = 0) -> dict:
         ],
         "next_offset": next_offset if next_offset < len(files) else None,
         "truncated": inventory.truncated,
+        # existem no repositório, mas o conteúdo nunca é entregue
+        "hidden_for_security": list(inventory.hidden[:30]),
     }
 
 
@@ -116,6 +120,7 @@ def read_file(
         size += len(row) + 1
 
     returned_until = start_line + len(numbered) - 1
+    _mark_as_read(project_id, relative, range(start_line, returned_until + 1))
 
     return {
         "path": relative,
@@ -126,6 +131,12 @@ def read_file(
         "next_start_line": returned_until + 1 if returned_until < last else None,
         "cut_lines": cut_lines,
     }
+
+
+def _mark_as_read(project_id: str, path: str, numbers: range) -> None:
+    # o validador só aceita como prova o que foi lido
+    read = get_project(project_id).cache.setdefault("read", {})
+    read.setdefault(path, set()).update(numbers)
 
 
 def load_text(project_id: str, path: str) -> tuple[str, str]:
@@ -159,8 +170,11 @@ def inventory_of(project: Project) -> Inventory:
 
     files: dict[str, SourceFile] = {}
     truncated = False
+    hidden: list[str] = []
 
     for path in file_system.walk_files(project.path, file_rules.is_ignored_dir):
+        if file_rules.is_secret(path):
+            hidden.append(path.as_posix())
         if not file_rules.should_include(path):
             continue
 
@@ -175,7 +189,7 @@ def inventory_of(project: Project) -> Inventory:
         if source is not None:
             files[source.path] = source
 
-    inventory = Inventory(files=files, truncated=truncated)
+    inventory = Inventory(files=files, truncated=truncated, hidden=tuple(hidden))
     project.cache["inventory"] = inventory
     return inventory
 

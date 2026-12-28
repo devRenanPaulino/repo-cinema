@@ -21,8 +21,10 @@ def list_symbols(project_id: str, path: str) -> dict:
 def list_routes(project_id: str, folder: str = "", offset: int = 0) -> dict:
     """Lista as rotas HTTP do projeto, com método, arquivo e linha.
 
-    É a melhor forma de ver por onde os pedidos entram. Não junta o prefixo
-    declarado na classe ou no roteador, então confirme com read_file.
+    É a melhor forma de ver por onde os pedidos entram. O caminho já vem com o
+    prefixo do roteador ou da classe: não some de novo. Com incomplete_prefix,
+    falta um trecho que o código não escreve como texto, e vale conferir com
+    read_file. Com mounts_truncated, há mais montagens do que as listadas.
     A busca não é completa: veja files_not_analyzed.
     """
     try:

@@ -29,6 +29,8 @@ def test_server_exposes_the_tools():
         "read_file",
         "list_symbols",
         "list_routes",
+        "analyze_architecture",
+        "validate_analysis",
     }
 
 
@@ -88,3 +90,16 @@ def test_map_and_read_a_cloned_repository(monkeypatch):
     assert "main.py" in mapped.content[0].text
     assert "1| print" in read.content[0].text
     assert call("map_repository", {"project_id": project_id}).is_error
+
+
+def test_server_offers_the_architecture_prompt():
+    async def run():
+        async with Client(mcp) as client:
+            return await client.get_prompt(
+                "explain_architecture", {"url": "https://github.com/dono/projeto"}
+            )
+
+    text = asyncio.run(run()).messages[0].content.text
+
+    assert "https://github.com/dono/projeto" in text
+    assert "validate_analysis" in text

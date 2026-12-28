@@ -124,3 +124,43 @@ def test_chained_express_routes():
 
 def test_chain_on_something_that_is_not_a_router_is_ignored():
     assert routes_of(".js", 'db.route("/x").get(list)\n') == []
+
+
+@pytest.mark.parametrize(
+    ("suffix", "source", "expected"),
+    [
+        (
+            ".py",
+            'router = APIRouter(prefix="/users")\n@router.get("/")\ndef a(): pass\n',
+            "/users/",
+        ),
+        (
+            ".py",
+            (
+                'bp = Blueprint("x", __name__, url_prefix="/b")\n'
+                '@bp.route("/c")\ndef a(): pass\n'
+            ),
+            "/b/c",
+        ),
+        (
+            ".java",
+            '@RequestMapping("/orders")\nclass A { @GetMapping("/{id}") void a() {} }',
+            "/orders/{id}",
+        ),
+        (
+            ".cs",
+            (
+                '[Route("api/[controller]")]\n'
+                'class UsersController { [HttpGet("me")] void A() {} }'
+            ),
+            "/api/users/me",
+        ),
+        (
+            ".ts",
+            '@Controller("cats")\nexport class C { @Get(":id") a() {} }',
+            "/cats/:id",
+        ),
+    ],
+)
+def test_route_includes_the_prefix_from_the_same_file(suffix, source, expected):
+    assert [r.path for r in parse(suffix, source)[1]] == [expected]

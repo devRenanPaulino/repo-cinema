@@ -81,7 +81,7 @@ _SERVICE_KEY_WORDS = (
 _SOURCE_SUFFIXES = frozenset(
     {".cs", ".go", ".java", ".js", ".jsx", ".kt", ".py", ".rs", ".ts", ".tsx"}
 )
-_ENV_TEMPLATES = frozenset(
+ENV_TEMPLATES = frozenset(
     {
         ".env.example",
         ".env.sample",
@@ -182,12 +182,14 @@ _ENTRY_NAMES = frozenset(
         "app.js",
         "app.py",
         "app.ts",
+        "app.tsx",
         "asgi.py",
         "main.go",
         "main.js",
         "main.py",
         "main.rs",
         "main.ts",
+        "main.tsx",
         "manage.py",
         "program.cs",
         "server.js",
@@ -198,7 +200,7 @@ _ENTRY_NAMES = frozenset(
     }
 )
 # index.* fundo na árvore costuma só reexportar módulos
-_INDEX_NAMES = frozenset({"index.js", "index.ts"})
+_INDEX_NAMES = frozenset({"index.js", "index.ts", "index.tsx"})
 
 # pastas por onde os pedidos costumam chegar
 _INPUT_DIRS = frozenset(
@@ -223,14 +225,19 @@ def is_ignored_dir(name: str) -> bool:
     return name.lower() in IGNORED_DIRS
 
 
+def is_env_template(name: str) -> bool:
+    """Modelo de variáveis, sem valores reais: .env.example, sample.env..."""
+    name = name.lower()
+
+    return name in ENV_TEMPLATES or (
+        ".env" in name and name.endswith(_TEMPLATE_ENDINGS)
+    )
+
+
 def is_secret(path: PurePosixPath) -> bool:
     name = path.name.lower()
 
-    if name in _ENV_TEMPLATES:
-        return False
-
-    # prod.env.example é modelo, mesmo sem estar na lista
-    if ".env" in name and name.endswith(_TEMPLATE_ENDINGS):
+    if is_env_template(name):
         return False
 
     # .env, .envrc, prod.env, config/app.env
@@ -290,7 +297,12 @@ def role_of(path: PurePosixPath) -> Role:
     if is_code and (folders & _TEST_DIRS or _is_test_name(path)):
         return Role.TEST
 
-    if name in _ENTRY_NAMES or (name in _INDEX_NAMES and len(path.parts) <= 2):
+    # "components/Sidebar/Main.tsx" é uma peça de tela, não a entrada
+    is_component = "components" in folders
+
+    if not is_component and (
+        name in _ENTRY_NAMES or (name in _INDEX_NAMES and len(path.parts) <= 2)
+    ):
         return Role.ENTRY_POINT
 
     if path.name.endswith("Application.java"):

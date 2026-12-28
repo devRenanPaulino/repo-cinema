@@ -191,11 +191,14 @@ def validate_analysis(project_id: str, analysis: Analysis) -> dict:
 
     # o roteiro do vídeo parte desta análise
     project.cache["analysis"] = analysis
-    result["report"] = report.render(project.name, analysis, coverage)
+    text = report.render(project.name, analysis, coverage)
     try:
-        path = output.save(project.name, "relatorio.md", result["report"])
+        path = output.save(project.name, "relatorio.md", text)
         result["saved_to"] = str(path)
     except OSError:
+        # sem arquivo, o texto é o único jeito de o usuário receber o relatório.
+        # Gravado, ele não volta: seriam milhares de tokens repetidos a cada envio
+        result["report"] = text
         result["warnings"].append("Não consegui gravar o relatorio.md no disco")
 
     return result

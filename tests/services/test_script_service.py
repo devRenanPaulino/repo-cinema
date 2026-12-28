@@ -149,6 +149,12 @@ def test_valid_script_becomes_a_storyboard_with_real_code(analyzed):
     [
         (lambda d: d["chapters"][3].update(topic="data"), "faltam capítulos"),
         (lambda d: d["chapters"].reverse(), "a ordem dos capítulos"),
+        (
+            lambda d: d["chapters"].__setitem__(
+                slice(1, 2), [copy.deepcopy(d["chapters"][1]) for _ in range(4)]
+            ),
+            "capítulos de fluxo",
+        ),
         (lambda d: first_scene(d).update(highlight=["fila"]), "inexistente"),
         (lambda d: first_scene(d).update(highlight=[]), "não mostra nada"),
         (
@@ -185,6 +191,26 @@ def test_broken_scripts_are_rejected(
     assert not result["valid"]
     assert any(message in error for error in result["errors"]), result["errors"]
     assert not (output_folder / "projeto" / "storyboard.json").exists()
+
+
+@pytest.mark.parametrize(("chapters", "warned"), [(2, True), (3, False)])
+def test_flow_warning_never_asks_for_more_than_the_limit(project_id, chapters, warned):
+    data = copy.deepcopy(ANALYSIS)
+    data["flows"] = [{**data["flows"][0], "name": f"Fluxo {n}"} for n in range(4)]
+    mapping.read_file(project_id, "main.py")
+    analysis = Analysis.model_validate(data)
+    assert architecture.validate_analysis(project_id, analysis)["valid"]
+
+    def set_flow_chapters(script_data):
+        flow = script_data["chapters"][1]
+        script_data["chapters"][1:2] = [copy.deepcopy(flow) for _ in range(chapters)]
+
+    result = validate(project_id, set_flow_chapters)
+
+    assert result["valid"], result["errors"]
+    flow_warnings = [w for w in result["warnings"] if "capítulos de fluxo" in w]
+    assert bool(flow_warnings) == warned
+    assert all("cabem até 3" in w for w in flow_warnings)
 
 
 def test_captions_are_short_and_keep_every_word():

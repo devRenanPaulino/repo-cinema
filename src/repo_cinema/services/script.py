@@ -116,6 +116,12 @@ def _check_topics(script: Script, errors: list[str]) -> None:
     if missing:
         errors.append(f"faltam capítulos com topic: {', '.join(missing)}")
 
+    if topics.count("flow") > contract.MAX_FLOW_CHAPTERS:
+        errors.append(
+            f"no máximo {contract.MAX_FLOW_CHAPTERS} capítulos de fluxo: fique com os "
+            "principais"
+        )
+
     if topics != sorted(topics, key=contract.TOPICS.index):
         errors.append(f"a ordem dos capítulos é: {', '.join(contract.TOPICS)}")
 
@@ -138,10 +144,11 @@ def _warnings(analysis: Analysis, script: Script, seconds: float) -> list[str]:
     warnings: list[str] = []
 
     flow_chapters = sum(chapter.topic == "flow" for chapter in script.chapters)
-    if flow_chapters < len(analysis.flows):
+    expected = min(len(analysis.flows), contract.MAX_FLOW_CHAPTERS)
+    if flow_chapters < expected:
         warnings.append(
-            f"A análise tem {len(analysis.flows)} fluxos e o vídeo, "
-            f"{flow_chapters} capítulos de fluxo"
+            f"O vídeo tem {flow_chapters} capítulos de fluxo; cabem até {expected}. "
+            "Se o que ficou de fora é deploy ou rotina de equipe, ignore este aviso"
         )
 
     shown = {

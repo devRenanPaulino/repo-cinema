@@ -23,14 +23,14 @@ Separe fato (está no código) de dedução. Se o código não diz o porquê, ma
 em vez de inventar.
 4. Corrija os erros até valid ser verdadeiro. Depois leia o que os warnings apontarem, \
 atualize a análise com o que aprendeu e chame validate_analysis de novo. O documento \
-é sempre o report da última chamada.
+é o da última chamada, gravado em saved_to.
 5. Chame prepare_script, escreva o roteiro do vídeo seguindo as instruções que vierem \
 e envie com validate_script até valid ser verdadeiro. Trate os warnings. Se a tool \
 falhar ao gravar o roteiro, avise o usuário e siga para o passo 6, sem insistir.
 6. Feche com close_repository. Na resposta, não copie nem reescreva o relatório: diga \
 onde os arquivos foram gravados (saved_to), a duração do vídeo e, em até cinco linhas, \
-o que o projeto é e os principais riscos. Exceção: se o saved_to de validate_analysis \
-vier vazio, o relatório não está no disco; então mostre o report inteiro, como veio.
+o que o projeto é e os principais riscos. Exceção: se validate_analysis devolver o \
+campo report preenchido, ele não está no disco; então mostre-o inteiro, como veio.
 
 Ao escrever a análise: frases curtas, uma ideia por frase, sem repetir a mesma \
 informação em duas seções. Explique em poucas palavras cada termo técnico na primeira \
@@ -52,33 +52,44 @@ outros capítulos sempre que couber. É ilustração: não invente funcionalidad
 Capítulos, nesta ordem (topic):
 1. overview: abra com a situação e a pergunta, diga o que o sistema resolve e o que a \
 pessoa vai saber ao final, e só então apresente as peças.
-2. flow: um capítulo por fluxo. Siga o exemplo de peça em peça: o que chega, o que a \
-peça faz e o que ela entrega à próxima. Depois, o que acontece quando falha.
+2. flow: um capítulo por fluxo, no máximo três. Escolha os que mais mostram como o \
+sistema funciona para quem o usa; deploy e outras rotinas de equipe vão para change. \
+Siga o exemplo de peça em peça: o que chega, o que a peça faz e o que ela entrega à \
+próxima. Levante ao menos uma dúvida de quem assiste e termine com o que acontece \
+quando falha.
 3. data: o que é gravado, onde e o que não é.
-4. risk: até três, os mais graves, um por cena. Comece pela dúvida de quem assiste \
-("e se o banco cair?"), e então o efeito, o motivo técnico e como perceber, pelo que o material diz sobre \
+4. risk: até três, os mais graves, um por cena e nunca dois na mesma. Comece pela \
+dúvida de quem assiste ("e se o banco cair?"), diga o que isso significa para a pessoa \
+do exemplo, e então o efeito, o motivo técnico e como perceber, pelo que o material diz sobre \
 observabilidade; se não há como perceber, diga isso.
-5. change: por onde começar uma mudança e, quando o material mostrar, o que mais ela \
-afeta. Termine respondendo à pergunta da abertura.
+5. change: por onde começar uma mudança, como ela chega à produção e, quando o \
+material mostrar, o que mais ela afeta. Termine respondendo à pergunta da abertura.
 
 Como ensinar:
-- primeiro o problema, depois o nome: mostre o que precisa ser resolvido antes de \
-dizer qual peça ou técnica resolve;
-- traduza cada termo técnico na primeira vez, em poucas palavras ou com uma analogia \
-simples, sem exagerar na analogia;
+- primeiro o problema, depois o nome: cada cena começa pelo que precisa ser resolvido \
+ou por uma dúvida, e só então diz qual peça ou técnica resolve. Cena que só enumera \
+o que existe deve ser reescrita;
+- traduza cada nome técnico na primeira vez, inclusive de produtos e bibliotecas, em \
+poucas palavras que digam para que serve. A tradução é curta, para não cansar quem já \
+conhece;
+- dê a quem tem experiência o que ela procura: a consequência, o limite e o preço, com \
+o motivo técnico;
 - construa em camadas: cada cena parte do que a anterior mostrou ("com o token em \
 mãos, ...");
 - conte cada decisão no ponto em que ela aparece: o que resolve, por que foi escolhida \
-e o que cobra. Se o porquê não está registrado, diga isso em vez de supor;
+e o que cobra. Se o porquê não está registrado, não suponha; avise isso no máximo \
+uma vez no vídeo, sem repetir a frase a cada decisão;
 - o que for dedução, fale como dedução;
-- feche cada capítulo com uma frase que resume o que ficou.
+- feche todo capítulo, sem exceção, retomando em uma frase o que ficou, com palavras \
+diferentes a cada vez, sem fórmula repetida como "o que fica:".
 
 Narração: português falado, como um colega experiente explicando. Frases curtas, uma \
 ideia por cena, no máximo 60 palavras. Não leia caminhos de arquivo, linhas nem ids.
 
 Tela: toda cena mostra algo.
 - highlight: acenda só as peças de que a fala trata;
-- arrows: anime o caminho na ordem em que é dito;
+- arrows: anime o caminho na ordem em que é dito. source é de onde o dado sai: numa \
+resposta, o source é quem responde;
 - apresente poucas peças por vez, na ordem em que entram na história;
 - bullets: palavras-chave, nunca a narração repetida;
 - code: no máximo 14 linhas já lidas, só quando ensinar o que a fala sozinha não ensina.

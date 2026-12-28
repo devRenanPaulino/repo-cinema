@@ -56,7 +56,7 @@ ANALYSIS = {
         for key in ("configuration", "deploy", "ci", "observability", "tests")
     },
     "how_to_change": [FACT],
-    "unknowns": ["não rodei nada"],
+    "unknowns": [{"question": "Aguenta carga?", "reason": "Não rodei nada"}],
 }
 
 
@@ -107,8 +107,29 @@ def test_valid_analysis_produces_a_report_with_a_diagram(project_id):
     result = validate(project_id)
 
     assert result["errors"] == []
-    assert 'n_api -->|"SQL: usuário"| n_db' in result["report"]
+    assert 'n_api -->|"SQL"| n_db' in result["report"]
+    assert "| API | DB | SQL | usuário | 1 |" in result["report"]
+    assert "| 1 | `app/main.py` | 1-3 |" in result["report"]
+    assert "| Aguenta carga? | Não rodei nada |" in result["report"]
+    assert "Foram abertos 1 dos 3 arquivos" in result["report"]
     assert "README.md" in result["warnings"][0]
+
+
+def test_report_lists_what_was_only_partly_read(project_id):
+    mapping.read_file(project_id, "app/main.py", end_line=2)
+
+    # a prova cita as linhas 1-3, então esta análise é recusada: olhamos os avisos
+    result = validate(project_id)
+
+    assert any("lidos só em parte: app/main.py" in w for w in result["warnings"])
+
+
+def test_text_cannot_break_a_table(project_id):
+    mapping.read_file(project_id, "app/main.py")
+
+    result = validate(project_id, lambda d: d["connections"][0].update(data="a | b\nc"))
+
+    assert "| a \\| b c |" in result["report"]
 
 
 @pytest.mark.parametrize(

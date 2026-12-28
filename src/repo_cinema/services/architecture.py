@@ -174,42 +174,61 @@ def validate_analysis(project_id: str, analysis: Analysis) -> dict:
         for n, claim in enumerate(claims):
             check_claim(claim, f"{where}[{n}]")
 
+    coverage = _coverage(project, analysis)
+
     return {
         "valid": not errors,
         "errors": errors[:MAX_ERRORS],
         "total_errors": len(errors),
-        "warnings": _warnings(project, analysis),
-        "report": None if errors else report.render(project.name, analysis),
+        "warnings": _warnings(coverage),
+        "report": None if errors else report.render(project.name, analysis, coverage),
     }
 
 
-def _warnings(project: Project, analysis: Analysis) -> list[str]:
+def _coverage(project: Project, analysis: Analysis) -> report.Coverage:
     inventory = mapping.inventory_of(project)
     read = project.cache.get("read", {})
+
+    important = sorted(
+        (f.role, f.path, f.lines)
+        for f in inventory.files.values()
+        if f.role in file_rules.IMPORTANT_ROLES and f.lines
+    )
+    described = {mapping.normalize_path(f.path).split("/")[0] for f in analysis.folders}
+    missing = {
+        path.split("/")[0]
+        for path, f in inventory.files.items()
+        if "/" in path
+        and not path.startswith(".")
+        and f.language in file_rules.CODE_LANGUAGES
+    } - described
+
+    return report.Coverage(
+        total=len(inventory.files),
+        opened=sum(path in inventory.files for path in read),
+        unread=tuple(path for _, path, _ in important if path not in read),
+        partial=tuple(
+            path
+            for _, path, lines in important
+            if path in read and len(read[path]) < lines
+        ),
+        undescribed_folders=tuple(sorted(missing)),
+    )
+
+
+def _warnings(coverage: report.Coverage) -> list[str]:
     warnings: list[str] = []
 
-    unread = sorted(
-        (f.role, f.path)
-        for f in inventory.files.values()
-        if f.role in file_rules.IMPORTANT_ROLES and f.lines and f.path not in read
-    )
-    if unread:
-        sample = ", ".join(path for _, path in unread[:15])
-        warnings.append(f"{len(unread)} arquivos importantes não lidos: {sample}")
+    for message, items in (
+        ("arquivos importantes não lidos", coverage.unread),
+        ("arquivos importantes lidos só em parte", coverage.partial),
+    ):
+        if items:
+            warnings.append(f"{len(items)} {message}: {', '.join(items[:15])}")
 
-    described = {mapping.normalize_path(f.path).split("/")[0] for f in analysis.folders}
-    missing = sorted(
-        {
-            path.split("/")[0]
-            for path, f in inventory.files.items()
-            if "/" in path
-            and not path.startswith(".")
-            and f.language in file_rules.CODE_LANGUAGES
-        }
-        - described
-    )
-    if missing:
-        warnings.append(f"Pastas com código sem descrição: {', '.join(missing)}")
+    if coverage.undescribed_folders:
+        folders = ", ".join(coverage.undescribed_folders)
+        warnings.append(f"Pastas com código sem descrição: {folders}")
 
     return warnings
 

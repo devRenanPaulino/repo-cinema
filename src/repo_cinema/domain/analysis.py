@@ -70,6 +70,11 @@ class Failure(_Model):
     effect: Claim
 
 
+class Unknown(_Model):
+    question: str = Field(min_length=3, max_length=300, description="O que não sei")
+    reason: str = Field(min_length=3, max_length=300, description="Por que não sei")
+
+
 class Operations(_Model):
     configuration: list[Claim] = Field(min_length=1, max_length=10)
     deploy: list[Claim] = Field(min_length=1, max_length=10)
@@ -89,4 +94,4 @@ class Analysis(_Model):
     failures: list[Failure] = Field(min_length=2, max_length=12)
     operations: Operations
     how_to_change: list[Claim] = Field(min_length=1, max_length=10)
-    unknowns: list[str] = Field(min_length=1, max_length=20)
+    unknowns: list[Unknown] = Field(min_length=1, max_length=20)

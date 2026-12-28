@@ -136,6 +136,8 @@ O último comando inicia o servidor MCP e fica esperando uma ferramenta se conec
 
 Tools disponíveis: `open_repository` (recebe a URL e devolve `project_id`), `map_repository` (lista os arquivos por importância), `read_file` (devolve um arquivo com linhas numeradas), `list_symbols` (classes e funções de um arquivo), `list_routes` (rotas HTTP do projeto), `analyze_architecture` (fatos do repositório), `validate_analysis` (confere a análise e monta o relatório) e `close_repository` (apaga a pasta temporária).
 
+O relatório segue sempre o mesmo modelo, montado pelo servidor: visão geral com diagrama, como as peças conversam, fluxos, dados, decisões, riscos, operação, por onde mudar, pastas, o que ficou de fora (com a cobertura da leitura) e a lista de onde conferir cada afirmação.
+
 No cliente, use o prompt `explain_architecture` com a URL. No Claude Code:
 
 ```

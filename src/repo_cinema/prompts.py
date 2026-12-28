@@ -21,5 +21,11 @@ importados, modelos de dados, configuração, compose, CI e pelo menos um teste.
    - por onde começar uma mudança.
 Separe fato (está no código) de dedução. Se o código não diz o porquê, marque unknown \
 em vez de inventar.
-4. Corrija os erros até valid ser verdadeiro, leia o que os warnings apontarem, mostre \
-o report inteiro e feche com close_repository."""
+4. Corrija os erros até valid ser verdadeiro. Depois leia o que os warnings apontarem, \
+atualize a análise com o que aprendeu e chame validate_analysis de novo. O documento \
+é sempre o report da última chamada.
+5. Mostre o report exatamente como veio, sem reescrever, resumir nem acrescentar texto \
+depois dele: o que ficou de fora já está na seção 10. Feche com close_repository.
+
+Ao escrever a análise: frases curtas, uma ideia por frase, sem repetir a mesma \
+informação em duas seções. Em unknowns, diga a pergunta e por que ficou sem resposta."""

@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field
 TOPICS = ("overview", "flow", "data", "risk", "change")
 MAX_WORDS_PER_SCENE = 60
 MAX_CODE_LINES = 14
+# mais que isso dilui a história: os demais fluxos ficam no relatório
+MAX_FLOW_CHAPTERS = 3
 
 
 class _Model(BaseModel):

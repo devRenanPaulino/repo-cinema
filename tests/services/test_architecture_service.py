@@ -1,4 +1,5 @@
 import copy
+from pathlib import Path
 
 import pytest
 
@@ -80,7 +81,12 @@ def validate(project_id, change=None):
     data = copy.deepcopy(ANALYSIS)
     if change:
         change(data)
-    return architecture.validate_analysis(project_id, Analysis.model_validate(data))
+    result = architecture.validate_analysis(project_id, Analysis.model_validate(data))
+    # gravado, o relatório não volta na resposta: os testes o leem do arquivo
+    if result["saved_to"]:
+        assert result["report"] is None
+        result["report"] = Path(result["saved_to"]).read_text(encoding="utf-8")
+    return result
 
 
 def test_facts_about_the_repository(project_id):

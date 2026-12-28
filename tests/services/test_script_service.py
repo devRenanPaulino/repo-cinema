@@ -149,6 +149,12 @@ def test_valid_script_becomes_a_storyboard_with_real_code(analyzed):
     [
         (lambda d: d["chapters"][3].update(topic="data"), "faltam capítulos"),
         (lambda d: d["chapters"].reverse(), "a ordem dos capítulos"),
+        (
+            lambda d: d["chapters"].__setitem__(
+                slice(1, 2), [copy.deepcopy(d["chapters"][1]) for _ in range(4)]
+            ),
+            "capítulos de fluxo",
+        ),
         (lambda d: first_scene(d).update(highlight=["fila"]), "inexistente"),
         (lambda d: first_scene(d).update(highlight=[]), "não mostra nada"),
         (

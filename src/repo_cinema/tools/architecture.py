@@ -19,10 +19,11 @@ def analyze_architecture(project_id: str) -> dict:
 
 
 def validate_analysis(project_id: str, analysis: Analysis) -> dict:
-    """Confere a análise e devolve o relatório com o diagrama.
+    """Confere a análise, monta o relatório com o diagrama e o grava em saved_to.
 
     Toda evidência precisa apontar para linhas que você já leu com read_file.
-    Se valid vier falso, corrija os errors e envie de novo.
+    Se valid vier falso, corrija os errors e envie de novo. O campo report só vem
+    preenchido quando não foi possível gravar o arquivo.
     """
     try:
         return architecture_service.validate_analysis(project_id, analysis)

@@ -147,7 +147,8 @@ def _warnings(analysis: Analysis, script: Script, seconds: float) -> list[str]:
     expected = min(len(analysis.flows), contract.MAX_FLOW_CHAPTERS)
     if flow_chapters < expected:
         warnings.append(
-            f"O vídeo tem {flow_chapters} capítulos de fluxo; cabem {expected}"
+            f"O vídeo tem {flow_chapters} capítulos de fluxo; cabem até {expected}. "
+            "Se o que ficou de fora é deploy ou rotina de equipe, ignore este aviso"
         )
 
     shown = {

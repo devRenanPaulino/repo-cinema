@@ -163,10 +163,15 @@ def _leaves_block_open(lines: list[str], rest: list[str]) -> bool:
     following = next((line for line in rest if line.strip()), "")
     if not shown or not following:
         return False
+    level = min(_indent(shown[0]), _indent(shown[-1]))
+    # fechamento ou continuação abaixo desse nível é de um bloco que o trecho não mostra
     if _CONTINUES_BLOCK.match(following.strip()):
-        return True
+        return _indent(following) >= level
+    # chave sozinha abre o bloco do cabeçalho mostrado; depois de vírgula é item de lista
+    if following.strip() == "{" and not shown[-1].rstrip().endswith(","):
+        return _indent(following) >= level
     # mais recuada que a primeira ou a última: o que uma delas abriu continua
-    return _indent(following) > min(_indent(shown[0]), _indent(shown[-1]))
+    return _indent(following) > level
 
 
 def _indent(line: str) -> int:

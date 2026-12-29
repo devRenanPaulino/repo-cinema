@@ -217,6 +217,9 @@ PYTHON_IF = "def f(x):\n    if not x:\n        return None\n"
 PYTHON_BODY = "def f():\n    a()\n    b()\n"
 PYTHON_TRY = "def f():\n    try:\n        a()\n    except E:\n        b()\n"
 SCRIPT_IF = "if (x) {\n  a()\n} else {\n  b()\n}\nc()\n"
+SCRIPT_BODY = "function f() {\n  const x = 1\n  return x\n}\n"
+OWN_LINE_BRACE = "if (x)\n{\n  a();\n}\n"
+BRACE_LIST = "[\n  { a: 1 },\n  {\n    a: 2,\n  },\n]\n"
 
 
 @pytest.mark.parametrize(
@@ -231,6 +234,11 @@ SCRIPT_IF = "if (x) {\n  a()\n} else {\n  b()\n}\nc()\n"
         (SCRIPT_IF, 1, 2, False),
         (SCRIPT_IF, 1, 4, False),
         (SCRIPT_IF, 1, 5, True),
+        (SCRIPT_BODY, 1, 3, False),
+        (SCRIPT_BODY, 2, 3, True),
+        (OWN_LINE_BRACE, 1, 1, False),
+        (OWN_LINE_BRACE, 1, 4, True),
+        (BRACE_LIST, 2, 2, True),
     ],
 )
 def test_code_cut_cannot_leave_a_block_open(

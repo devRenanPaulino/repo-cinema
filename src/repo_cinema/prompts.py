@@ -102,7 +102,8 @@ resposta, o source é quem responde;
 - apresente poucas peças por vez, na ordem em que entram na história;
 - bullets: palavras-chave, nunca a narração repetida;
 - code: no máximo 14 linhas já lidas, só quando ensinar o que a fala sozinha não \
-ensina. O trecho contém a linha de que a fala trata e não termina no meio de um bloco.
+ensina. O trecho contém a linha de que a fala trata e não deixa pela metade um bloco \
+que abre; de um corpo longo, mostre comandos inteiros.
 
 Mire em 4 a 8 minutos: vale mais o essencial bem explicado que tudo citado.
 

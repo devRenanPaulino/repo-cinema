@@ -1,6 +1,7 @@
 """Etapa do roteiro: entrega o material à LLM, confere o que volta e grava."""
 
 import json
+import re
 
 from repo_cinema import prompts
 from repo_cinema.domain import script as contract
@@ -13,6 +14,9 @@ from repo_cinema.services.repository import Project, get_project
 
 # acima disto o vídeo começa a cansar
 LONG_VIDEO_SECONDS = 8 * 60
+
+# linha que só existe dentro de um bloco ainda aberto
+_CONTINUES_BLOCK = re.compile(r"[}\])]|</|(else|elif|except|finally|catch)\b")
 
 _MATERIAL = {
     "summary": True,
@@ -140,17 +144,29 @@ def _cut(project: Project, cut: contract.CodeCut) -> tuple[dict | None, str | No
     lines = source[cut.start_line - 1 : cut.end_line]
     if _leaves_block_open(lines, source[cut.end_line :]):
         return None, (
-            f"o trecho de {path} termina na linha {cut.end_line}, no meio de um "
-            "bloco: ajuste o início ou o fim"
+            f"o trecho de {path} termina na linha {cut.end_line} e deixa um bloco "
+            "pela metade: mude o fim, para incluir o resto ou parar antes da linha "
+            f"que o abre. Se passar de {contract.MAX_CODE_LINES} linhas, avance "
+            "também o início"
         )
     return {"path": path, "start_line": cut.start_line, "lines": lines}, None
 
 
 def _leaves_block_open(lines: list[str], rest: list[str]) -> bool:
-    """A próxima linha é mais recuada que a última: o que ela abriu ficou de fora."""
-    last = next((line for line in reversed(lines) if line.strip()), "")
+    """O trecho para antes de acabar um bloco que ele mesmo mostra.
+
+    Comandos inteiros do meio de um corpo longo são aceitos: funções passam do limite
+    de linhas. A checagem é por recuo e pelas palavras que fecham ou continuam um
+    bloco, sem interpretar a linguagem.
+    """
+    shown = [line for line in lines if line.strip()]
     following = next((line for line in rest if line.strip()), "")
-    return _indent(following) > _indent(last)
+    if not shown or not following:
+        return False
+    if _CONTINUES_BLOCK.match(following.strip()):
+        return True
+    # mais recuada que a primeira ou a última: o que uma delas abriu continua
+    return _indent(following) > min(_indent(shown[0]), _indent(shown[-1]))
 
 
 def _indent(line: str) -> int:

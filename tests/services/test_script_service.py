@@ -213,12 +213,31 @@ def test_flow_warning_never_asks_for_more_than_the_limit(project_id, chapters, w
     assert all("cabem até 3" in w for w in flow_warnings)
 
 
-@pytest.mark.parametrize(("end_line", "accepted"), [(2, False), (3, True)])
-def test_code_cut_cannot_end_inside_a_block(monkeypatch, end_line, accepted):
+PYTHON_IF = "def f(x):\n    if not x:\n        return None\n"
+PYTHON_BODY = "def f():\n    a()\n    b()\n"
+PYTHON_TRY = "def f():\n    try:\n        a()\n    except E:\n        b()\n"
+SCRIPT_IF = "if (x) {\n  a()\n} else {\n  b()\n}\nc()\n"
+
+
+@pytest.mark.parametrize(
+    ("source", "start_line", "end_line", "accepted"),
+    [
+        (PYTHON_IF, 1, 2, False),
+        (PYTHON_IF, 1, 3, True),
+        (PYTHON_BODY, 1, 2, False),
+        (PYTHON_BODY, 2, 2, True),
+        (PYTHON_TRY, 2, 3, False),
+        (PYTHON_TRY, 2, 5, True),
+        (SCRIPT_IF, 1, 2, False),
+        (SCRIPT_IF, 1, 4, False),
+        (SCRIPT_IF, 1, 5, True),
+    ],
+)
+def test_code_cut_cannot_leave_a_block_open(
+    monkeypatch, source, start_line, end_line, accepted
+):
     def fake_clone(url, destination, timeout=120):
-        (destination / "main.py").write_bytes(
-            b"def f(x):\n    if not x:\n        return None\n"
-        )
+        (destination / "main.py").write_bytes(source.encode())
 
     monkeypatch.setattr(repository, "clone_repository", fake_clone)
     project = repository.open_repository(URL)
@@ -230,14 +249,18 @@ def test_code_cut_cannot_end_inside_a_block(monkeypatch, end_line, accepted):
         result = validate(
             project.project_id,
             lambda d: first_scene(d).update(
-                code={"path": "main.py", "start_line": 1, "end_line": end_line}
+                code={
+                    "path": "main.py",
+                    "start_line": start_line,
+                    "end_line": end_line,
+                }
             ),
         )
     finally:
         repository.close_repository(project.project_id)
 
     assert result["valid"] == accepted, result["errors"]
-    assert accepted or "no meio de um bloco" in result["errors"][0]
+    assert accepted or "pela metade" in result["errors"][0]
 
 
 def test_piece_that_debuts_in_the_last_chapter_is_warned(analyzed):

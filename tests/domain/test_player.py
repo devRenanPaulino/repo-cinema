@@ -55,3 +55,12 @@ def test_saved_player_is_rebuilt_from_itself(tmp_path, monkeypatch):
     command.main()
 
     assert player.extract(source.read_text(encoding="utf-8")) == BOARD
+
+
+def test_secrets_written_by_the_model_never_reach_the_page():
+    board = {"report": 'token = "abc123def456"', "bullets": ['senha = "hunter2222"']}
+
+    page = player.render(board)
+
+    assert "abc123def456" not in page
+    assert "hunter2222" not in page

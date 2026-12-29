@@ -4,14 +4,27 @@ import json
 import re
 from importlib import resources
 
+from repo_cinema.domain import redaction
+
 _PLACEHOLDER = "__STORYBOARD__"
 
 
 def render(board: dict) -> str:
     template = resources.files(__package__).joinpath("player.html")
     # o roteiro traz texto do repositório analisado: "<" escapado não fecha o <script>
-    data = json.dumps(board, ensure_ascii=False).replace("<", "\\u003c")
+    # tudo que entra na página passa pela máscara, venha do código ou da LLM
+    data = json.dumps(_redacted(board), ensure_ascii=False).replace("<", "\\u003c")
     return template.read_text(encoding="utf-8").replace(_PLACEHOLDER, data, 1)
+
+
+def _redacted(value):
+    if isinstance(value, str):
+        return "\n".join(redaction.redact(value.split("\n")))
+    if isinstance(value, list):
+        return [_redacted(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _redacted(item) for key, item in value.items()}
+    return value
 
 
 def extract(page: str) -> dict:

@@ -90,9 +90,7 @@ def validate_script(project_id: str, script: Script) -> dict:
         return result
 
     board = storyboard.build(project.name, analysis, script, code)
-    report = project.cache.get("report", "")
-    # o documento é texto da LLM: pode ter copiado um segredo do código
-    board["report"] = "\n".join(redaction.redact(report.split("\n")))
+    board["report"] = project.cache.get("report", "")
     result["warnings"] = _warnings(analysis, script, board["duration"])
     result["duration_seconds"] = board["duration"]
     result["scenes"] = sum(len(c.scenes) for c in script.chapters)
@@ -149,7 +147,7 @@ def _cut(project: Project, cut: contract.CodeCut) -> tuple[dict | None, str | No
             f"que o abre. Se passar de {contract.MAX_CODE_LINES} linhas, avance "
             "também o início"
         )
-    shown = redaction.redact(lines)
+    shown = redaction.redact(source, path)[cut.start_line - 1 : cut.end_line]
     return {"path": path, "start_line": cut.start_line, "lines": shown}, None
 
 

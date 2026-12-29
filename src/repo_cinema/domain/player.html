@@ -718,8 +718,15 @@ async function record() {
     go(0);
     // meio segundo para o recorte valer antes do primeiro quadro
     await new Promise(done => setTimeout(done, 500));
+    // Esc ou "parar de compartilhar" podem ter chegado durante a espera
+    if (recording.cancelled || video.readyState === "ended") {
+      recorder.onstop();
+      return;
+    }
     recorder.start(1000);
-    play();
+    // aba escondida: espera ela voltar para começar
+    if (document.hidden) recorder.pause();
+    else play();
   } catch (error) {
     streams.forEach(s => s.getTracks().forEach(t => t.stop()));
     document.body.classList.remove("recording");
@@ -729,7 +736,9 @@ async function record() {
 }
 
 function stopRecording(keep) {
-  if (!recording || recording.recorder.state === "inactive") return;
+  if (!recording) return;
+  // ainda preparando: anota o pedido, que é conferido antes de começar
+  if (recording.recorder.state === "inactive") { recording.cancelled = true; return; }
   recording.keep = keep;
   recording.recorder.stop();
 }

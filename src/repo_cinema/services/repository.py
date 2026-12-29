@@ -48,7 +48,7 @@ def open_repository(url: str) -> Project:
     project = Project(
         project_id=uuid4().hex,
         name=repo.name,
-        slug="-".join(part for part in (repo.owner, repo.project, repo.name) if part),
+        slug="+".join(part for part in (repo.owner, repo.project, repo.name) if part),
         path=path,
     )
     _projects[project.project_id] = project

@@ -102,3 +102,13 @@ def test_close_repository_can_be_retried_when_removal_fails(cloned, monkeypatch)
     repository.close_repository(project.project_id)
 
     assert not project.path.exists()
+
+
+def test_repositories_with_similar_names_get_different_folders(cloned):
+    first = repository.open_repository("https://github.com/a-b/c")
+    second = repository.open_repository("https://github.com/a/b-c")
+
+    assert first.slug != second.slug
+
+    repository.close_repository(first.project_id)
+    repository.close_repository(second.project_id)

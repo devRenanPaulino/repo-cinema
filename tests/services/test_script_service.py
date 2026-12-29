@@ -110,7 +110,7 @@ def test_script_needs_a_validated_analysis(project_id):
 
 
 def test_report_is_saved_for_the_user(analyzed, output_folder):
-    text = (output_folder / "dono-projeto" / "relatorio.md").read_text(encoding="utf-8")
+    text = (output_folder / "dono+projeto" / "relatorio.md").read_text(encoding="utf-8")
 
     assert text.startswith("# projeto")
 
@@ -196,7 +196,7 @@ def test_broken_scripts_are_rejected(
 
     assert not result["valid"]
     assert any(message in error for error in result["errors"]), result["errors"]
-    assert not (output_folder / "dono-projeto" / "player.html").exists()
+    assert not (output_folder / "dono+projeto" / "player.html").exists()
 
 
 @pytest.mark.parametrize(("chapters", "warned"), [(2, True), (3, False)])

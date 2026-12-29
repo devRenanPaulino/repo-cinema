@@ -213,6 +213,42 @@ def test_flow_warning_never_asks_for_more_than_the_limit(project_id, chapters, w
     assert all("cabem até 3" in w for w in flow_warnings)
 
 
+@pytest.mark.parametrize(("end_line", "accepted"), [(2, False), (3, True)])
+def test_code_cut_cannot_end_inside_a_block(monkeypatch, end_line, accepted):
+    def fake_clone(url, destination, timeout=120):
+        (destination / "main.py").write_bytes(
+            b"def f(x):\n    if not x:\n        return None\n"
+        )
+
+    monkeypatch.setattr(repository, "clone_repository", fake_clone)
+    project = repository.open_repository(URL)
+    try:
+        mapping.read_file(project.project_id, "main.py")
+        analysis = Analysis.model_validate(ANALYSIS)
+        assert architecture.validate_analysis(project.project_id, analysis)["valid"]
+
+        result = validate(
+            project.project_id,
+            lambda d: first_scene(d).update(
+                code={"path": "main.py", "start_line": 1, "end_line": end_line}
+            ),
+        )
+    finally:
+        repository.close_repository(project.project_id)
+
+    assert result["valid"] == accepted, result["errors"]
+    assert accepted or "no meio de um bloco" in result["errors"][0]
+
+
+def test_piece_that_debuts_in_the_last_chapter_is_warned(analyzed):
+    def add_piece_at_the_end(data):
+        data["chapters"][-1]["scenes"][0]["highlight"] = ["api", "mail"]
+
+    result = validate(analyzed, add_piece_at_the_end)
+
+    assert any("estreiam no último capítulo: MAIL" in w for w in result["warnings"])
+
+
 def test_captions_are_short_and_keep_every_word():
     narration = "uma " * 25 + "fim. Outra frase curta."
 

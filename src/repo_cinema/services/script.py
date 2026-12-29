@@ -136,8 +136,25 @@ def _cut(project: Project, cut: contract.CodeCut) -> tuple[dict | None, str | No
         return None, error
 
     path, text = mapping.load_text(project.project_id, cut.path)
-    lines = mapping.split_lines(text)[cut.start_line - 1 : cut.end_line]
+    source = mapping.split_lines(text)
+    lines = source[cut.start_line - 1 : cut.end_line]
+    if _leaves_block_open(lines, source[cut.end_line :]):
+        return None, (
+            f"o trecho de {path} termina na linha {cut.end_line}, no meio de um "
+            "bloco: ajuste o início ou o fim"
+        )
     return {"path": path, "start_line": cut.start_line, "lines": lines}, None
+
+
+def _leaves_block_open(lines: list[str], rest: list[str]) -> bool:
+    """A próxima linha é mais recuada que a última: o que ela abriu ficou de fora."""
+    last = next((line for line in reversed(lines) if line.strip()), "")
+    following = next((line for line in rest if line.strip()), "")
+    return _indent(following) > _indent(last)
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip())
 
 
 def _warnings(analysis: Analysis, script: Script, seconds: float) -> list[str]:
@@ -146,21 +163,23 @@ def _warnings(analysis: Analysis, script: Script, seconds: float) -> list[str]:
     flow_chapters = sum(chapter.topic == "flow" for chapter in script.chapters)
     expected = min(len(analysis.flows), contract.MAX_FLOW_CHAPTERS)
     if flow_chapters < expected:
+        # a análise não marca quais fluxos são rotina de equipe; quem escreve decide
         warnings.append(
             f"O vídeo tem {flow_chapters} capítulos de fluxo; cabem até {expected}. "
             "Se o que ficou de fora é deploy ou rotina de equipe, ignore este aviso"
         )
 
-    shown = {
-        value
-        for chapter in script.chapters
-        for scene in chapter.scenes
-        for value in [
-            *scene.highlight,
-            *(a.source for a in scene.arrows),
-            *(a.target for a in scene.arrows),
-        ]
-    }
+    shown = _shown(script.chapters)
+    debuts = _shown([c for c in script.chapters if c.topic == "change"]) - _shown(
+        [c for c in script.chapters if c.topic != "change"]
+    )
+    if debuts:
+        names = [c.name for c in analysis.components if c.id in debuts]
+        warnings.append(
+            f"Peças que estreiam no último capítulo: {', '.join(names)}. "
+            "Apresente antes ou deixe de fora"
+        )
+
     unused = [c.name for c in analysis.components if c.id not in shown]
     if unused:
         warnings.append(f"Peças que nunca aparecem: {', '.join(unused)}")
@@ -169,3 +188,16 @@ def _warnings(analysis: Analysis, script: Script, seconds: float) -> list[str]:
         warnings.append(f"O vídeo passa de {LONG_VIDEO_SECONDS // 60} minutos")
 
     return warnings
+
+
+def _shown(chapters: list[contract.Chapter]) -> set[str]:
+    return {
+        value
+        for chapter in chapters
+        for scene in chapter.scenes
+        for value in [
+            *scene.highlight,
+            *(a.source for a in scene.arrows),
+            *(a.target for a in scene.arrows),
+        ]
+    }

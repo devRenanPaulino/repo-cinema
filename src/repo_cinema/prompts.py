@@ -19,6 +19,10 @@ importados, modelos de dados, configuração, compose, CI e pelo menos um teste.
    - o que quebra primeiro, inclusive se o banco ou um serviço externo cair;
    - configuração, deploy, CI, observabilidade e testes;
    - por onde começar uma mudança.
+Inclua os fluxos que qualquer pessoa alcança sem login, como cadastro e recuperação \
+de senha. Antes de afirmar uma proteção ("não revela quem tem conta", "só o dono \
+acessa"), leia todas as rotas que tocam no mesmo dado: uma delas pode desfazer a \
+proteção, e então isso é uma falha a relatar.
 Separe fato (está no código) de dedução. Se o código não diz o porquê, marque unknown \
 em vez de inventar.
 4. Corrija os erros até valid ser verdadeiro. Depois leia o que os warnings apontarem, \
@@ -63,7 +67,9 @@ dúvida de quem assiste ("e se o banco cair?"), diga o que isso significa para a
 do exemplo, e então o efeito, o motivo técnico e como perceber, pelo que o material diz sobre \
 observabilidade; se não há como perceber, diga isso.
 5. change: por onde começar uma mudança, como ela chega à produção e, quando o \
-material mostrar, o que mais ela afeta. Termine respondendo à pergunta da abertura.
+material mostrar, o que mais ela afeta. Não apresente peça nova aqui: a que for \
+preciso já deve ter aparecido antes. Vá devagar, um passo por cena. Termine \
+respondendo à pergunta da abertura.
 
 Como ensinar:
 - primeiro o problema, depois o nome: cada cena começa pelo que precisa ser resolvido \
@@ -71,7 +77,10 @@ ou por uma dúvida, e só então diz qual peça ou técnica resolve. Cena que s�
 o que existe deve ser reescrita;
 - traduza cada nome técnico na primeira vez, inclusive de produtos e bibliotecas, em \
 poucas palavras que digam para que serve. A tradução é curta, para não cansar quem já \
-conhece;
+conhece. Explique também o básico que o vídeo usar, como API, contêiner e HTTPS;
+- no máximo dois nomes novos por cena. Se a fala pedir mais, divida em duas cenas ou \
+deixe de fora o que não muda a história;
+- pergunta feita no vídeo não pode partir de algo falso sobre o projeto;
 - dê a quem tem experiência o que ela procura: a consequência, o limite e o preço, com \
 o motivo técnico;
 - construa em camadas: cada cena parte do que a anterior mostrou ("com o token em \
@@ -92,7 +101,8 @@ Tela: toda cena mostra algo.
 resposta, o source é quem responde;
 - apresente poucas peças por vez, na ordem em que entram na história;
 - bullets: palavras-chave, nunca a narração repetida;
-- code: no máximo 14 linhas já lidas, só quando ensinar o que a fala sozinha não ensina.
+- code: no máximo 14 linhas já lidas, só quando ensinar o que a fala sozinha não \
+ensina. O trecho contém a linha de que a fala trata e não termina no meio de um bloco.
 
 Mire em 4 a 8 minutos: vale mais o essencial bem explicado que tudo citado.
 

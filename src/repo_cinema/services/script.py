@@ -1,11 +1,10 @@
 """Etapa do roteiro: entrega o material à LLM, confere o que volta e grava."""
 
-import json
 import re
 
 from repo_cinema import prompts
+from repo_cinema.domain import player, redaction, storyboard
 from repo_cinema.domain import script as contract
-from repo_cinema.domain import storyboard
 from repo_cinema.domain.analysis import Analysis, Evidence
 from repo_cinema.domain.script import Script
 from repo_cinema.infra import output
@@ -91,15 +90,16 @@ def validate_script(project_id: str, script: Script) -> dict:
         return result
 
     board = storyboard.build(project.name, analysis, script, code)
+    report = project.cache.get("report", "")
+    # o documento é texto da LLM: pode ter copiado um segredo do código
+    board["report"] = "\n".join(redaction.redact(report.split("\n")))
     result["warnings"] = _warnings(analysis, script, board["duration"])
     result["duration_seconds"] = board["duration"]
     result["scenes"] = sum(len(c.scenes) for c in script.chapters)
-    path = output.save(
-        project.name,
-        "storyboard.json",
-        json.dumps(board, ensure_ascii=False, indent=2),
-    )
+    path = output.save(project.slug, "player.html", player.render(board))
     result["saved_to"] = str(path)
+    # o relatório já está dentro da página: sobra um arquivo só para o usuário
+    output.remove(project.slug, "relatorio.md", "storyboard.json")
     return result
 
 
@@ -149,7 +149,8 @@ def _cut(project: Project, cut: contract.CodeCut) -> tuple[dict | None, str | No
             f"que o abre. Se passar de {contract.MAX_CODE_LINES} linhas, avance "
             "também o início"
         )
-    return {"path": path, "start_line": cut.start_line, "lines": lines}, None
+    shown = redaction.redact(lines)
+    return {"path": path, "start_line": cut.start_line, "lines": shown}, None
 
 
 def _leaves_block_open(lines: list[str], rest: list[str]) -> bool:

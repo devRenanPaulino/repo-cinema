@@ -61,8 +61,10 @@ def test_open_repository_rejects_when_the_limit_is_reached(cloned):
         for _ in range(repository.MAX_OPEN_PROJECTS):
             repository.open_repository(URL)
 
-        with pytest.raises(ValueError, match="Limite"):
+        with pytest.raises(ValueError, match="Limite") as error:
             repository.open_repository(URL)
+        # os ids vêm junto, para dar como liberar uma vaga
+        assert all(key in str(error.value) for key in repository._projects)
     finally:
         repository.close_all_repositories()
 

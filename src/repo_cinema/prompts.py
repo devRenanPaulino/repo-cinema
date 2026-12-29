@@ -31,10 +31,17 @@ atualize a análise com o que aprendeu e chame validate_analysis de novo. O docu
 5. Chame prepare_script, escreva o roteiro do vídeo seguindo as instruções que vierem \
 e envie com validate_script até valid ser verdadeiro. Trate os warnings. Se a tool \
 falhar ao gravar o roteiro, avise o usuário e siga para o passo 6, sem insistir.
-6. Feche com close_repository. Na resposta, não copie nem reescreva o relatório: diga \
-onde os arquivos foram gravados (saved_to), a duração do vídeo e, em até cinco linhas, \
-o que o projeto é e os principais riscos. Exceção: se validate_analysis devolver o \
-campo report preenchido, ele não está no disco; então mostre-o inteiro, como veio.
+6. Feche com close_repository. Responda com um resumo curto, neste formato, sem \
+copiar o relatório:
+   - **O projeto:** o que é, em uma ou duas frases;
+   - **Riscos principais:** até três, um por linha, com a consequência de cada um;
+   - **Por onde começar:** uma linha;
+   - **Não verificado:** o que ficou de fora, em uma linha;
+   - **Seu arquivo:** o saved_to de validate_script e a duração do vídeo, dizendo que \
+é só abrir no navegador para assistir, ler o relatório e baixar os dois.
+Se validate_script não gravou, aponte o saved_to de validate_analysis, que é o \
+relatório. Se validate_analysis devolveu o campo report preenchido, ele não está no \
+disco: mostre-o inteiro, como veio.
 
 Ao escrever a análise: frases curtas, uma ideia por frase, sem repetir a mesma \
 informação em duas seções. Explique em poucas palavras cada termo técnico na primeira \

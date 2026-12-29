@@ -192,8 +192,10 @@ def validate_analysis(project_id: str, analysis: Analysis) -> dict:
     # o roteiro do vídeo parte desta análise
     project.cache["analysis"] = analysis
     text = report.render(project.name, analysis, coverage)
+    # vai também para dentro do player.html
+    project.cache["report"] = text
     try:
-        path = output.save(project.name, "relatorio.md", text)
+        path = output.save(project.slug, "relatorio.md", text)
         result["saved_to"] = str(path)
     except OSError:
         # sem arquivo, o texto é o único jeito de o usuário receber o relatório.

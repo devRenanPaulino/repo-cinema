@@ -1,10 +1,9 @@
 import copy
-import json
 from pathlib import Path
 
 import pytest
 
-from repo_cinema.domain import storyboard
+from repo_cinema.domain import player, storyboard
 from repo_cinema.domain.analysis import Analysis
 from repo_cinema.domain.script import Script
 from repo_cinema.infra import output
@@ -111,7 +110,7 @@ def test_script_needs_a_validated_analysis(project_id):
 
 
 def test_report_is_saved_for_the_user(analyzed, output_folder):
-    text = (output_folder / "projeto" / "relatorio.md").read_text(encoding="utf-8")
+    text = (output_folder / "dono+projeto" / "relatorio.md").read_text(encoding="utf-8")
 
     assert text.startswith("# projeto")
 
@@ -135,9 +134,16 @@ def test_valid_script_becomes_a_storyboard_with_real_code(analyzed):
     result = validate(analyzed, add_code)
 
     assert result["valid"], result["errors"]
-    board = json.loads(Path(result["saved_to"]).read_text(encoding="utf-8"))
+    page = Path(result["saved_to"]).read_text(encoding="utf-8")
+    board = player.extract(page)
+    # só o player fica: o resto está dentro dele
+    assert [p.name for p in Path(result["saved_to"]).parent.iterdir()] == [
+        "player.html"
+    ]
     scene = board["chapters"][0]["scenes"][0]
     assert scene["code"]["lines"] == ["import os", "print('oi')"]
+    assert "Como o projeto funciona" in page
+    assert board["report"].startswith("# projeto")
     assert board["duration"] == result["duration_seconds"] == 25.0
     assert scene["captions"][0]["start"] == 0.0
     assert scene["captions"][-1]["end"] == scene["duration"]
@@ -190,7 +196,7 @@ def test_broken_scripts_are_rejected(
 
     assert not result["valid"]
     assert any(message in error for error in result["errors"]), result["errors"]
-    assert not (output_folder / "projeto" / "storyboard.json").exists()
+    assert not (output_folder / "dono+projeto" / "player.html").exists()
 
 
 @pytest.mark.parametrize(("chapters", "warned"), [(2, True), (3, False)])
@@ -326,3 +332,53 @@ def test_output_folder_from_the_environment_is_absolute(monkeypatch, tmp_path, r
     monkeypatch.chdir(tmp_path)
 
     assert output.output_dir("app") == tmp_path.resolve() / "videos" / "app"
+
+
+def test_secrets_in_code_never_reach_the_video(monkeypatch):
+    def fake_clone(url, destination, timeout=120):
+        (destination / "main.py").write_bytes(b'API_KEY = "valor-muito-secreto"\n')
+
+    monkeypatch.setattr(repository, "clone_repository", fake_clone)
+    project = repository.open_repository(URL)
+    try:
+        mapping.read_file(project.project_id, "main.py")
+        data = copy.deepcopy(ANALYSIS)
+        for group in (data["components"], data["connections"]):
+            for item in group:
+                item["evidence"] = [{**EVIDENCE[0], "end_line": 1}]
+        data["flows"][0]["steps"] = [
+            {**step, "evidence": [{**EVIDENCE[0], "end_line": 1}]}
+            for step in data["flows"][0]["steps"]
+        ]
+        data["data"] = [{**FACT, "evidence": [{**EVIDENCE[0], "end_line": 1}]}]
+        data["how_to_change"] = data["data"]
+        for failure in data["failures"]:
+            failure["effect"] = data["data"][0]
+        analysis = Analysis.model_validate(data)
+        checked = architecture.validate_analysis(project.project_id, analysis)
+        assert checked["valid"], checked["errors"]
+
+        result = validate(
+            project.project_id,
+            lambda d: first_scene(d).update(
+                code={"path": "main.py", "start_line": 1, "end_line": 1}
+            ),
+        )
+    finally:
+        repository.close_repository(project.project_id)
+
+    assert "valor-muito-secreto" not in Path(result["saved_to"]).read_text("utf-8")
+
+
+def test_failed_write_keeps_the_previous_file(output_folder, monkeypatch):
+    path = output.save("app", "a.txt", "antigo")
+
+    def broken(*args):
+        raise OSError("disco cheio")
+
+    monkeypatch.setattr(Path, "replace", broken)
+    with pytest.raises(OSError):
+        output.save("app", "a.txt", "novo")
+
+    assert path.read_text(encoding="utf-8") == "antigo"
+    assert [p.name for p in path.parent.iterdir()] == ["a.txt"]

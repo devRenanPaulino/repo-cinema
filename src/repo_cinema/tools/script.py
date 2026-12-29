@@ -15,9 +15,10 @@ def prepare_script(project_id: str) -> dict:
 
 
 def validate_script(project_id: str, script: Script) -> dict:
-    """Confere o roteiro, calcula tempos e legendas e grava o storyboard.json.
+    """Confere o roteiro e grava o player.html, com o vídeo e o relatório.
 
-    Se valid vier falso, corrija os errors e envie de novo.
+    Se valid vier falso, corrija os errors e envie de novo. O caminho do arquivo
+    vem em saved_to.
     """
     try:
         return script_service.validate_script(project_id, script)
@@ -25,4 +26,4 @@ def validate_script(project_id: str, script: Script) -> dict:
         raise ToolError(str(exc)) from exc
     except OSError as exc:
         # sem str(exc): a mensagem do sistema traz caminhos locais
-        raise ToolError("Falha ao gravar o roteiro.") from exc
+        raise ToolError("Falha ao gravar o vídeo.") from exc

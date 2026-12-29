@@ -12,6 +12,9 @@ def clone_repository(url: str, destination: Path, timeout: int = 120) -> None:
         "git",
         "-c",
         "core.symlinks=false",
+        # no Windows, sem isto o clone de pastas muito fundas falha
+        "-c",
+        "core.longpaths=true",
         "clone",
         "--depth",
         "1",

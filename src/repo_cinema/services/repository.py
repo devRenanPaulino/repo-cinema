@@ -14,6 +14,8 @@ from repo_cinema.infra.git import clone_repository
 class Project:
     project_id: str
     name: str
+    # dono e nome: repositórios homônimos não podem usar a mesma pasta de saída
+    slug: str
     path: Path
     # dados calculados sobre o clone (ex.: o mapa); somem junto com o projeto
     cache: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
@@ -30,9 +32,11 @@ def open_repository(url: str) -> Project:
     repo = RepoUrl.parse(url)
 
     if not _slots.acquire(blocking=False):
+        # sem os ids, quem perdeu a conversa anterior não tem como liberar uma vaga
+        opened = ", ".join(f"{p.name} ({p.project_id})" for p in _projects.values())
         raise ValueError(
             f"Limite de {MAX_OPEN_PROJECTS} projetos abertos. "
-            "Feche um com close_repository."
+            f"Feche um com close_repository. Abertos: {opened}"
         )
 
     try:
@@ -44,6 +48,7 @@ def open_repository(url: str) -> Project:
     project = Project(
         project_id=uuid4().hex,
         name=repo.name,
+        slug="+".join(part for part in (repo.owner, repo.project, repo.name) if part),
         path=path,
     )
     _projects[project.project_id] = project

@@ -61,8 +61,10 @@ def test_open_repository_rejects_when_the_limit_is_reached(cloned):
         for _ in range(repository.MAX_OPEN_PROJECTS):
             repository.open_repository(URL)
 
-        with pytest.raises(ValueError, match="Limite"):
+        with pytest.raises(ValueError, match="Limite") as error:
             repository.open_repository(URL)
+        # os ids vêm junto, para dar como liberar uma vaga
+        assert all(key in str(error.value) for key in repository._projects)
     finally:
         repository.close_all_repositories()
 
@@ -100,3 +102,13 @@ def test_close_repository_can_be_retried_when_removal_fails(cloned, monkeypatch)
     repository.close_repository(project.project_id)
 
     assert not project.path.exists()
+
+
+def test_repositories_with_similar_names_get_different_folders(cloned):
+    first = repository.open_repository("https://github.com/a-b/c")
+    second = repository.open_repository("https://github.com/a/b-c")
+
+    assert first.slug != second.slug
+
+    repository.close_repository(first.project_id)
+    repository.close_repository(second.project_id)

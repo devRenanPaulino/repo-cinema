@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Repo Cinema</title>
+<style>
+@property --tint{syntax:"<color>";inherits:true;initial-value:#6ea8ff}
+:root{color-scheme:dark;--ink:#f2f5ff;--dim:#9aa6c6;--panel:rgba(23,31,58,.82);--line:#33406b;--ui:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;--mono:"Cascadia Mono",Consolas,Menlo,monospace}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#05070f;color:var(--ink);font:15px/1.4 var(--ui)}
+main{--tint:#6ea8ff;transition:--tint 1s;width:min(100%,calc((100vh - 200px)*16/9));min-width:min(100%,560px);margin:0 auto;padding:12px}
+#frame{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:14px;background:#0a0f22}
+#stage{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;overflow:hidden;
+  background:radial-gradient(900px 520px at 12% -8%,color-mix(in srgb,var(--tint) 30%,transparent),transparent 70%),radial-gradient(760px 520px at 100% 108%,color-mix(in srgb,var(--tint) 18%,transparent),transparent 70%),linear-gradient(160deg,#0d1430,#080c1c 60%,#0a1026)}
+#grid{position:absolute;inset:0;background-image:radial-gradient(rgba(190,205,255,.13) 1px,transparent 1.6px);background-size:30px 30px;-webkit-mask-image:radial-gradient(ellipse at 50% 45%,#000 30%,transparent 78%);mask-image:radial-gradient(ellipse at 50% 45%,#000 30%,transparent 78%)}
+#chapter{position:absolute;left:44px;top:22px;padding:4px 14px;border-radius:999px;font-size:15px;font-weight:700;color:var(--tint);background:color-mix(in srgb,var(--tint) 14%,transparent);border:1px solid color-mix(in srgb,var(--tint) 45%,transparent)}
+#heading{position:absolute;left:44px;top:58px;right:44px;margin:0;font-size:34px;line-height:1.2;letter-spacing:-.01em}
+.enter{animation:enter .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes enter{from{opacity:0;transform:translateY(14px)}}
+.view{position:absolute;left:44px;top:116px;width:1192px;height:444px;transition:opacity .55s,transform .55s,visibility .55s}
+.view.away{opacity:0;transform:scale(.97);visibility:hidden}
+svg.view{overflow:visible}
+.node .body{opacity:0;transform:translateY(18px) scale(.6);transition:opacity .45s,transform .6s cubic-bezier(.2,1.5,.35,1)}
+.node.in .body{opacity:.42;transform:none}
+.node.on .body{opacity:1;transform:scale(1.07)}
+.node rect{fill:#161e3d;stroke:color-mix(in srgb,var(--kind) 55%,#1a2244);stroke-width:1.5;transition:stroke .4s,fill .4s}
+.node.on rect{fill:color-mix(in srgb,var(--kind) 20%,#161e3d);stroke:var(--kind);stroke-width:2.5;filter:drop-shadow(0 0 14px color-mix(in srgb,var(--kind) 55%,transparent))}
+.node circle{fill:color-mix(in srgb,var(--kind) 22%,transparent)}
+.node .icon{fill:none;stroke:var(--kind);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.node text{fill:var(--ink);font:650 18px var(--ui)}
+.node .kind{fill:var(--dim);font:500 14px var(--ui)}
+.edge{fill:none;stroke:#46568c;stroke-width:1.5;stroke-dasharray:1;stroke-dashoffset:1;opacity:0;transition:stroke-dashoffset .9s ease,opacity .5s}
+.edge.in{stroke-dashoffset:0;opacity:.45}
+.wire{fill:none;stroke:var(--tint);stroke-width:3;stroke-linecap:round;stroke-dasharray:1}
+.head{fill:var(--tint)}
+.label rect{fill:#0c1230;stroke:color-mix(in srgb,var(--tint) 60%,transparent)}
+.label text{fill:var(--ink);font:600 16px var(--ui);text-anchor:middle}
+.packet{fill:#fff;filter:drop-shadow(0 0 6px var(--tint))}
+#code{display:flex;flex-direction:column;gap:10px}
+#path{display:flex;flex-wrap:wrap;gap:8px;font-size:15px}
+#path span{padding:5px 14px;border:1px solid var(--line);border-radius:999px;background:var(--panel);opacity:.4;transform:translateY(4px);transition:.45s}
+#path span.on{opacity:1;transform:none;border-color:var(--tint);box-shadow:0 0 18px color-mix(in srgb,var(--tint) 35%,transparent)}
+#editor{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;background:#0b1029;border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+#file{font:600 14px var(--mono);color:var(--dim);padding:8px 18px;border-bottom:1px solid var(--line);background:#121838}
+#lines{margin:0;padding:12px 0;font:16px/23px var(--mono);overflow:auto;flex:1;min-height:0}
+#lines.short{font-size:21px;line-height:34px}
+#lines div{display:flex;padding-right:16px;white-space:pre-wrap;animation:line .4s both}
+@keyframes line{from{opacity:0;transform:translateX(-12px)}}
+#lines b{flex:none;width:60px;padding-right:16px;text-align:right;color:#5f6b93;font-weight:400}
+#lines span{overflow-wrap:anywhere;min-width:0}
+#bullets{position:absolute;left:44px;right:44px;top:574px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#bullets span{padding:6px 16px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:16px;opacity:0;transform:translateY(12px);transition:opacity .45s,transform .5s cubic-bezier(.2,1.4,.4,1)}
+#bullets span.on{opacity:1;transform:none}
+#caption{position:absolute;left:110px;right:110px;top:626px;height:74px;margin:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:27px;font-weight:550;line-height:1.35}
+#caption p{margin:0}
+#caption i{font-style:normal;opacity:.36;transition:opacity .15s,color .25s}
+#caption i.said{opacity:1}
+#caption i.now{color:var(--tint)}
+#cover{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2vmin;padding:4%;background:radial-gradient(70% 70% at 50% 0,color-mix(in srgb,var(--tint) 34%,transparent),transparent),#0a0f22}
+#cover h1{margin:0;max-width:20em;font-size:clamp(20px,3.6vw,52px);line-height:1.15;letter-spacing:-.015em}
+#cover p{margin:0;color:var(--dim);font-size:clamp(14px,1.7vw,21px)}
+.idle #controls,.idle #tabs{display:none}
+#start{font:700 clamp(16px,1.8vw,22px) var(--ui);padding:.7em 1.9em;border-radius:999px;border:0;background:var(--tint);color:#071022;cursor:pointer}
+button,select{font:600 13.5px var(--ui);color:var(--ink);background:transparent;border:0;border-radius:8px;cursor:pointer}
+:focus-visible{outline:3px solid var(--tint);outline-offset:2px}
+#tabs{display:flex;gap:4px;margin-bottom:10px}
+#tabs button{padding:8px 18px;color:var(--dim)}
+#tabs button[aria-selected=true]{color:var(--ink);background:var(--panel);box-shadow:inset 0 -2px 0 var(--tint)}
+#frame{cursor:pointer}
+#flash{position:absolute;left:50%;top:50%;width:92px;height:92px;margin:-46px;border-radius:50%;background:rgba(5,8,20,.72);display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none}
+#flash.go{animation:flash .6s ease-out}
+@keyframes flash{0%{opacity:1;transform:scale(.7)}100%{opacity:0;transform:scale(1.35)}}
+svg.i{width:22px;height:22px;fill:currentColor}
+#controls{padding-top:6px}
+/* a barra de progresso: um pedaço por capítulo, como no YouTube */
+#track{position:relative;height:22px;display:flex;align-items:center}
+#segments{display:flex;gap:3px;width:100%}
+#segments span{height:5px;background:rgba(190,205,255,.22);border-radius:3px;overflow:hidden;transition:height .15s}
+#segments i{display:block;height:100%;width:0;background:var(--tint)}
+#track:hover #segments span{height:9px}
+#seek{position:absolute;inset:0;width:100%;margin:0;opacity:0;cursor:pointer}
+#track:focus-within{outline:2px solid var(--tint);border-radius:4px}
+#tip{position:absolute;bottom:24px;transform:translateX(-50%);padding:4px 10px;border-radius:6px;background:#050814;border:1px solid var(--line);font-size:12.5px;white-space:nowrap;pointer-events:none}
+#bar{display:flex;align-items:center;gap:4px}
+#bar button{min-width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;padding:0 8px}
+#bar button:hover,#bar select:hover{background:var(--panel)}
+#bar select{height:34px;padding:0 6px;max-width:190px}
+#bar option{background:#121838}
+#time{margin:0 8px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+#now{margin-right:auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink)}
+#note{color:var(--dim);font-size:12.5px;min-height:18px}
+main:fullscreen{width:100vw;height:100vh;min-width:0;padding:0;background:#05070f}
+main:fullscreen #tabs,main:fullscreen #note{display:none}
+main:fullscreen #player{height:100%}
+main:fullscreen #frame{height:100%;aspect-ratio:auto;border-radius:0;background:#05070f}
+main:fullscreen #controls{position:fixed;left:0;right:0;bottom:0;padding:28px 18px 8px;background:linear-gradient(transparent,rgba(3,5,14,.94) 45%);transition:opacity .3s,transform .3s}
+main:fullscreen.quiet #controls{opacity:0;transform:translateY(12px);pointer-events:none}
+main:fullscreen.quiet{cursor:none}
+/* gravação: o palco ocupa a janela e nada fica por cima */
+body.recording{overflow:hidden;cursor:none}
+body.recording #frame{position:fixed;z-index:9;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100vw,177.78vh);height:min(56.25vw,100vh);border-radius:0;pointer-events:none}
+body.recording #flash,body.recording #cover{display:none}
+body.recording main>*:not(#player),body.recording #controls{visibility:hidden}
+dialog{max-width:430px;border:1px solid var(--line);border-radius:14px;background:#121838;color:var(--ink);padding:22px 24px}
+dialog::backdrop{background:rgba(3,5,14,.7)}
+dialog h2{margin:0 0 10px;font-size:19px}
+dialog p,dialog label{font-size:14px;color:var(--dim)}
+dialog label{display:flex;gap:8px;align-items:center}
+dialog div{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+dialog button{padding:9px 16px;border:1px solid var(--line)}
+#record{background:var(--tint);border-color:var(--tint);color:#071022}
+/* relatório */
+#report{background:#0d1329;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+#tools{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;background:#121838;border-bottom:1px solid var(--line)}
+#tools button{padding:8px 16px;border:1px solid var(--line)}
+#tools button:first-child{background:var(--tint);border-color:var(--tint);color:#071022}
+#doc{max-height:calc(100vh - 170px);overflow:auto;padding:28px clamp(18px,5vw,56px) 48px;font-size:15.5px;line-height:1.65;color:#dde3f7}
+#doc h1{font-size:30px;margin:0 0 14px}
+#doc h2{font-size:21px;margin:36px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+#doc h3{font-size:16.5px;margin:24px 0 10px}
+#doc blockquote{margin:16px 0;padding:10px 16px;border-left:4px solid var(--tint);background:var(--panel);border-radius:0 8px 8px 0}
+#doc table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+#doc th,#doc td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top;overflow-wrap:break-word}
+#doc th{background:#161e3d}
+#doc code{font:.9em var(--mono);background:#161e3d;padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+#doc a{color:var(--tint)}
+#doc svg{display:block;width:100%;max-height:420px;margin:12px 0}
+#doc .node .body{opacity:1;transform:none}
+#doc .edge{stroke-dashoffset:0;opacity:.9}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.packet{display:none}}
+@media print{
+  @page{margin:14mm}
+  body{background:#fff;color:#111}
+  main{width:auto;min-width:0;padding:0}
+  #tabs,#player,#tools,#note{display:none!important}
+  #report{display:block!important;border:0;background:#fff}
+  #doc{max-height:none;overflow:visible;padding:0;color:#111;font-size:11pt}
+  #doc th,#doc code{background:#eef0f7}
+  #doc th,#doc td,#doc h2{border-color:#c5cade}
+  #doc blockquote{background:#f3f4fa}
+  #doc a{color:#111}
+  #doc tr,#doc svg{break-inside:avoid}
+  #doc h2,#doc h3{break-after:avoid}
+  #doc svg{print-color-adjust:exact;-webkit-print-color-adjust:exact;background:#0d1329;border-radius:8px}
+}
+</style>
+</head>
+<body>
+<main id="main" class="idle">
+  <div id="tabs" role="tablist" hidden><button role="tab" id="tab-video" aria-selected="true">Vídeo</button><button role="tab" id="tab-report" aria-selected="false">Relatório</button></div>
+  <div id="player">
+  <div id="frame">
+    <div id="stage">
+      <div id="grid"></div>
+      <div id="chapter"></div>
+      <h2 id="heading"></h2>
+      <svg id="map" class="view" viewBox="0 0 1192 444" aria-hidden="true"><g id="edges"></g><g id="arrows"></g><g id="nodes"></g><g id="labels"></g></svg>
+      <div id="code" class="view away"><div id="path"></div><div id="editor"><div id="file"></div><pre id="lines"></pre></div></div>
+      <div id="bullets"></div>
+      <div id="caption"><p></p></div>
+    </div>
+    <!-- fora do palco: sem JavaScript nada é redimensionado, e o aviso precisa caber -->
+    <div id="cover"><h1>Este visualizador não roda o vídeo</h1><p>Salve o arquivo no computador e abra com o Chrome ou o Edge.</p><button id="start" hidden>Assistir</button></div>
+    <div id="flash"></div>
+  </div>
+  <div id="controls">
+    <div id="track">
+      <div id="segments"></div>
+      <input id="seek" type="range" min="0" step="0.1" value="0" aria-label="Posição no vídeo">
+      <div id="tip" hidden></div>
+    </div>
+    <div id="bar">
+      <button id="play" aria-label="Assistir" title="Assistir ou pausar (espaço)"></button>
+      <button id="prev" aria-label="Cena anterior" title="Cena anterior (P)"></button>
+      <button id="next" aria-label="Próxima cena" title="Próxima cena (N)"></button>
+      <span id="time"></span>
+      <span id="now"></span>
+      <select id="voice" aria-label="Narração" title="Narração (M liga e desliga)"></select>
+      <select id="speed" aria-label="Velocidade">
+        <option value="0.75">0,75x</option><option value="1" selected>1x</option><option value="1.25">1,25x</option><option value="1.5">1,5x</option><option value="1.75">1,75x</option><option value="2">2x</option>
+      </select>
+      <button id="save" aria-label="Baixar vídeo" title="Baixar vídeo"></button>
+      <button id="full" aria-label="Tela cheia" title="Tela cheia (F)"></button>
+    </div>
+  </div>
+  </div>
+  <div id="report" hidden>
+    <div id="tools"><button id="pdf" title="Na janela de impressão, escolha Salvar como PDF">Baixar PDF</button><button id="md">Baixar .md</button></div>
+    <article id="doc"></article>
+  </div>
+  <div id="note" role="status"></div>
+  <dialog id="export">
+    <h2>Baixar o vídeo</h2>
+    <p id="about"></p>
+    <p>Na janela do navegador, escolha <strong>esta aba</strong>. Deixe a aba visível até o fim. Esc cancela.</p>
+    <label><input type="checkbox" id="mic"> Gravar minha voz pelo microfone, lendo a legenda</label>
+    <p>As vozes da lista não entram no arquivo.</p>
+    <div><button id="cancel">Cancelar</button><button id="record">Gravar</button></div>
+  </dialog>
+</main>
+<script type="application/json" id="data">__STORYBOARD__</script>
+<script>
+"use strict";
+const board = JSON.parse(document.getElementById("data").textContent);
+const $ = id => document.getElementById(id);
+const SVG = "http://www.w3.org/2000/svg";
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const KINDS = {
+  person: ["pessoa", "#ffb86b", "M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8M4 21c1-5 15-5 16 0"],
+  screen: ["tela", "#5ec8ff", "M3 4h18v12H3zM8 21h8M12 16v5"],
+  service: ["serviço", "#7aa2ff", "M4 4h16v6H4zM4 14h16v6H4zM7 7h.5M7 17h.5"],
+  database: ["banco de dados", "#b494ff", "M4 6c0-4 16-4 16 0s-16 4-16 0M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0"],
+  queue: ["fila", "#ff8fc7", "M4 6h4v12H4zM10 6h4v12h-4zM16 6h4v12h-4z"],
+  job: ["tarefa", "#ffd36b", "M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"],
+  external: ["externo", "#5fe0b0", "M14 4h6v6M20 4l-9 9M19 14v6H4V5h6"],
+};
+const TINTS = {overview: "#6ea8ff", flow: "#4fd8b0", data: "#b99bff", risk: "#ff8272", change: "#ffc861"};
+
+// texto do repositório só entra por textContent
+function el(tag, text, parent) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (parent) parent.append(node);
+  return node;
+}
+function svg(tag, attrs, parent) {
+  const node = document.createElementNS(SVG, tag);
+  for (const key in attrs) node.setAttribute(key, attrs[key]);
+  if (parent) parent.append(node);
+  return node;
+}
+const clamp01 = v => Math.max(0, Math.min(1, v));
+
+const scenes = board.chapters.flatMap((chapter, c) => chapter.scenes.map(scene => ({...scene, c})));
+const parts = new Map(board.components.map(c => [c.id, c]));
+
+/* ---------- quando cada coisa acontece: tudo sai do mesmo relógio da legenda ---------- */
+const plain = text => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const GENERIC = new Set(["servidor", "banco", "dados", "das", "dos", "del", "app"]);
+const ALIASES = {database: ["banco"], screen: ["tela"]};
+
+// segundo da cena em que a fala cita um dos termos
+function said(scene, terms) {
+  const words = scene.words.map(plain);
+  const index = words.findIndex(word => word.split(" ").some(piece => terms.includes(piece)));
+  return index < 0 ? null : scene.duration * index / words.length;
+}
+const termsOf = part => [...plain(part.name).split(" ").filter(t => t.length > 2 && !GENERIC.has(t)), ...(ALIASES[part.kind] ?? [])];
+
+const seen = new Set();
+for (const scene of scenes) {
+  scene.words = scene.narration.split(/\s+/).filter(Boolean);
+  const mentioned = new Map();
+  for (const id of new Set([...scene.highlight, ...scene.arrows.flatMap(a => [a.source, a.target])])) {
+    mentioned.set(id, parts.has(id) ? said(scene, termsOf(parts.get(id))) : null);
+  }
+  // a seta sai quando a fala chega na ponta dela; sem citação, divide a cena
+  let previous = -.8;
+  scene.arrowAt = scene.arrows.map((arrow, i) => {
+    const ends = [mentioned.get(arrow.source), mentioned.get(arrow.target)].filter(t => t !== null);
+    // citada só no fim da fala, a seta não pode deixar a tela parada até lá
+    const latest = scene.duration * (i + 1) / (scene.arrows.length + 1) + 1;
+    const wanted = Math.min(ends.length ? Math.max(...ends) : latest - 1.5, latest);
+    previous = Math.min(Math.max(wanted, previous + .9, .3), Math.max(.3, scene.duration - 1.5));
+    return previous;
+  });
+  scene.nodeAt = new Map();
+  let waiting = 0;
+  for (const [id, time] of mentioned) {
+    const touching = scene.arrowAt.filter((_, i) => scene.arrows[i].source === id || scene.arrows[i].target === id);
+    let at = Math.min(time ?? Infinity, scene.duration * .6);
+    if (time === null) at = (touching.length ? Math.min(...touching) - .5 : .3 + .45 * waiting++);
+    if (touching.length) at = Math.min(at, Math.min(...touching) - .25);
+    scene.nodeAt.set(id, Math.max(0, at));
+  }
+  scene.before = new Set(seen);
+  // com o palco vazio, a primeira peça entra logo: ninguém espera olhando para nada
+  if (!seen.size && scene.nodeAt.size) {
+    const [first] = [...scene.nodeAt].sort((a, b) => a[1] - b[1])[0];
+    scene.nodeAt.set(first, .4);
+  }
+  for (const id of mentioned.keys()) seen.add(id);
+  scene.bulletAt = scene.bullets.map((text, i) =>
+    said(scene, plain(text).split(" ").filter(t => t.length > 3)) ?? scene.duration * (.25 + .5 * i / scene.bullets.length));
+}
+
+/* ---------- diagrama ---------- */
+const W = 228, H = 80, GAPX = 176, GAPY = 52;
+
+// colunas pela distância percorrida nas ligações; ciclos são ignorados
+function layout() {
+  const out = new Map(board.components.map(c => [c.id, []]));
+  for (const c of board.connections) out.get(c.source)?.push(c.target);
+  const state = new Map(), forward = [], order = [];
+  const visit = id => {
+    state.set(id, 1);
+    for (const next of out.get(id)) {
+      if (state.get(next) === 1 || !out.has(next)) continue;
+      forward.push([id, next]);
+      if (!state.has(next)) visit(next);
+    }
+    state.set(id, 2);
+    order.unshift(id);
+  };
+  const targets = new Set(board.connections.map(c => c.target));
+  const roots = [...out.keys()].sort((a, b) => targets.has(a) - targets.has(b));
+  for (const id of roots) if (!state.has(id)) visit(id);
+  const rank = new Map(order.map(id => [id, 0]));
+  for (const id of order)
+    for (const [from, to] of forward)
+      if (from === id) rank.set(to, Math.max(rank.get(to), rank.get(from) + 1));
+
+  const columns = [];
+  for (const c of board.components) (columns[rank.get(c.id)] ??= []).push(c);
+  const boxes = new Map();
+  columns.filter(Boolean).forEach((column, i) => column.forEach((c, j) =>
+    boxes.set(c.id, {x: i * (W + GAPX), y: (j - (column.length - 1) / 2) * (H + GAPY), c})));
+  return boxes;
+}
+const boxes = layout();
+
+// curva entre as bordas; prefere a que não passa por cima de outra peça, e nth separa ida de volta
+function curve(from, to, nth = 0) {
+  const a = boxes.get(from), b = boxes.get(to);
+  const same = Math.abs(a.x - b.x) < 1;
+  const shape = offset => {
+    if (same) {
+      const side = a.x > 0 ? -1 : 1;
+      const start = {x: a.x + side * W / 2, y: a.y}, end = {x: b.x + side * W / 2, y: b.y};
+      return {start, end, control: {x: start.x + side * (90 + Math.abs(offset)), y: (a.y + b.y) / 2}};
+    }
+    const dir = b.x > a.x ? 1 : -1;
+    const start = {x: a.x + dir * W / 2, y: a.y}, end = {x: b.x - dir * (W / 2 + 4), y: b.y};
+    return {start, end, control: {x: (start.x + end.x) / 2, y: (a.y + b.y) / 2 + offset}};
+  };
+  const at = ({start, control, end}, t) => ({
+    x: (1 - t) ** 2 * start.x + 2 * t * (1 - t) * control.x + t * t * end.x,
+    y: (1 - t) ** 2 * start.y + 2 * t * (1 - t) * control.y + t * t * end.y,
+  });
+  const clear = candidate => [...boxes].every(([id, box]) =>
+    id === from || id === to || Array.from({length: 39}, (_, i) => at(candidate, (i + 1) / 40))
+      .every(p => Math.abs(p.x - box.x) > W / 2 + 8 || Math.abs(p.y - box.y) > H / 2 + 8));
+  const offsets = [0, -150, 150, -270, 270, -390, 390];
+  const free = offsets.filter(offset => clear(shape(offset)));
+  const chosen = shape(free[nth] ?? offsets[nth] ?? 0);
+  const {start, control, end} = chosen;
+  return {d: `M${start.x} ${start.y}Q${control.x} ${control.y} ${end.x} ${end.y}`, middle: at(chosen, .5)};
+}
+
+const edges = board.connections
+  .filter(c => boxes.has(c.source) && boxes.has(c.target) && c.source !== c.target)
+  .map(c => ({c, node: svg("path", {class: "edge", pathLength: 1, d: curve(c.source, c.target).d}, $("edges"))}));
+
+function wrap(text, max) {
+  const lines = [""];
+  for (const word of text.split(" ")) {
+    const last = lines[lines.length - 1];
+    if (last && (last + " " + word).length > max && lines.length < 2) lines.push(word);
+    else lines[lines.length - 1] = last ? last + " " + word : word;
+  }
+  return lines.map(line => line.length > max + 2 ? line.slice(0, max) + "…" : line);
+}
+
+const nodes = new Map();
+for (const [id, box] of boxes) {
+  const [label, color, icon] = KINDS[box.c.kind] ?? KINDS.service;
+  const g = svg("g", {class: "node", transform: `translate(${box.x} ${box.y})`, style: `--kind:${color}`}, $("nodes"));
+  const body = svg("g", {class: "body"}, g);
+  svg("rect", {x: -W / 2, y: -H / 2, width: W, height: H, rx: 16}, body);
+  svg("circle", {cx: -W / 2 + 34, cy: 0, r: 22}, body);
+  svg("path", {class: "icon", d: icon, transform: `translate(${-W / 2 + 22} -12)`}, body);
+  const lines = wrap(box.c.name, 15);
+  const top = lines.length > 1 ? -15 : -3;
+  lines.forEach((line, i) => svg("text", {x: -W / 2 + 66, y: top + i * 20}, body).textContent = line);
+  svg("text", {class: "kind", x: -W / 2 + 66, y: top + lines.length * 20 + 1}, body).textContent = label;
+  nodes.set(id, g);
+}
+
+/* ---------- reprodução ---------- */
+let time = 0, playing = false, speed = 1, last = null, current = -1, caption = -1;
+let arrows = [], trail = [], words = [], camera = null;
+
+function show(index) {
+  current = index;
+  caption = -1;
+  const scene = scenes[index];
+  const chapter = board.chapters[scene.c];
+  $("main").style.setProperty("--tint", TINTS[chapter.topic] ?? TINTS.overview);
+  $("chapter").textContent = `${scene.c + 1} · ${chapter.title}`;
+  $("heading").textContent = scene.title;
+  for (const node of [$("heading"), $("chapter")]) {
+    node.classList.remove("enter");
+    void node.offsetWidth; // reinicia a animação
+    node.classList.add("enter");
+  }
+  $("bullets").replaceChildren(...scene.bullets.map(text => el("span", text)));
+
+  const code = scene.code;
+  $("code").classList.toggle("away", !code);
+  $("map").classList.toggle("away", !!code);
+  $("arrows").replaceChildren();
+  $("labels").replaceChildren();
+  arrows = [];
+  trail = [];
+
+  if (code) {
+    $("path").replaceChildren();
+    $("file").textContent = code.path;
+    $("lines").classList.toggle("short", code.lines.length <= 8 && code.lines.every(text => text.length <= 88));
+    $("lines").replaceChildren(...code.lines.map((text, i) => {
+      const row = el("div");
+      row.style.animationDelay = `${.15 + i * .05}s`;
+      el("b", code.start_line + i, row);
+      el("span", text || " ", row);
+      return row;
+    }));
+    // com código na tela, o caminho vira uma trilha em texto
+    const steps = scene.arrows.length
+      ? scene.arrows.map((a, i) => ({text: `${parts.get(a.source)?.name} → ${parts.get(a.target)?.name}: ${a.label}`, at: scene.arrowAt[i]}))
+      : scene.highlight.map(id => ({text: parts.get(id)?.name, at: scene.nodeAt.get(id)}));
+    trail = steps.map(step => ({node: el("span", step.text, $("path")), at: step.at}));
+    return;
+  }
+
+  const pairs = new Map();
+  scene.arrows.forEach((a, i) => {
+    if (!boxes.has(a.source) || !boxes.has(a.target) || a.source === a.target) return;
+    const key = [a.source, a.target].sort().join("|");
+    const count = pairs.get(key) ?? 0;
+    pairs.set(key, count + 1);
+    const shape = curve(a.source, a.target, count);
+    const g = svg("g", {}, $("arrows"));
+    const wire = svg("path", {class: "wire", pathLength: 1, d: shape.d}, g);
+    const head = svg("path", {class: "head", d: "M-11 -7L2 0L-11 7z"}, g);
+    const packets = [0, 1].map(() => svg("circle", {class: "packet", r: 4.5}, g));
+    const tag = svg("g", {class: "label"}, $("labels"));
+    const back = svg("rect", {rx: 13, height: 27, y: -13.5}, tag);
+    const text = svg("text", {y: 5}, tag);
+    text.textContent = a.label;
+    const width = a.label.length * 8.6 + 22;
+    back.setAttribute("width", width);
+    back.setAttribute("x", -width / 2);
+    tag.setAttribute("transform", `translate(${shape.middle.x} ${shape.middle.y})`);
+    const length = wire.getTotalLength();
+    const tip = wire.getPointAtLength(length), before = wire.getPointAtLength(length - 6);
+    const angle = Math.atan2(tip.y - before.y, tip.x - before.x) * 180 / Math.PI;
+    head.setAttribute("transform", `translate(${tip.x} ${tip.y}) rotate(${angle})`);
+    arrows.push({g, tag, wire, head, packets, length, at: scene.arrowAt[i], middle: shape.middle});
+  });
+}
+
+// a câmera enquadra só o que já entrou em cena, e desliza quando entra algo novo
+function frameOn(ids, extra, seconds) {
+  const points = ids.map(id => boxes.get(id)).filter(Boolean);
+  if (!points.length) return;
+  const xs = [...points.flatMap(p => [p.x - W / 2, p.x + W / 2]), ...extra.map(p => p.x)];
+  const ys = [...points.flatMap(p => [p.y - H / 2, p.y + H / 2]), ...extra.map(p => p.y)];
+  const ratio = 1192 / 444;
+  let width = Math.max(Math.max(...xs) - Math.min(...xs) + 90, 820);
+  const height = Math.max(Math.max(...ys) - Math.min(...ys) + 70, width / ratio);
+  width = height * ratio;
+  const goal = [(Math.min(...xs) + Math.max(...xs)) / 2 - width / 2, (Math.min(...ys) + Math.max(...ys)) / 2 - height / 2, width, height];
+  const ease = calm || !camera ? 1 : 1 - Math.exp(-seconds * 3.5);
+  camera = camera ? camera.map((v, i) => v + (goal[i] - v) * ease) : goal;
+  $("map").setAttribute("viewBox", camera.join(" "));
+}
+
+function sceneAt(t) {
+  let index = scenes.length - 1;
+  while (index > 0 && scenes[index].start > t) index--;
+  return index;
+}
+
+function draw(seconds = 1) {
+  const index = sceneAt(time);
+  if (index !== current) show(index);
+  const scene = scenes[current];
+  const elapsed = time - scene.start;
+
+  if (!scene.code) {
+    const present = [];
+    for (const [id, g] of nodes) {
+      const at = scene.nodeAt.get(id);
+      const lit = at !== undefined && elapsed >= at;
+      const there = lit || scene.before.has(id);
+      g.classList.toggle("in", there);
+      g.classList.toggle("on", lit);
+      if (there) present.push(id);
+    }
+    const inside = new Set(present);
+    for (const {c, node} of edges) node.classList.toggle("in", inside.has(c.source) && inside.has(c.target));
+
+    for (const arrow of arrows) {
+      const progress = calm ? +(elapsed >= arrow.at) : clamp01((elapsed - arrow.at) / .8);
+      arrow.g.style.display = progress > 0 ? "" : "none";
+      arrow.wire.style.strokeDashoffset = 1 - progress;
+      arrow.head.style.display = progress >= 1 ? "" : "none";
+      arrow.tag.style.opacity = clamp01((elapsed - arrow.at - .35) / .4);
+      arrow.packets.forEach((packet, i) => {
+        // enquanto desenha, o ponto puxa a linha; depois o sinal segue da origem ao destino
+        const flow = progress < 1 ? progress : ((elapsed - arrow.at - .8) / 1.5 + i / 2) % 1;
+        packet.style.display = progress < 1 && i ? "none" : "";
+        const p = arrow.wire.getPointAtLength(arrow.length * flow);
+        packet.setAttribute("cx", p.x);
+        packet.setAttribute("cy", p.y);
+      });
+    }
+    // no começo do vídeo ainda não há peça: enquadra a primeira que vai entrar
+    frameOn(present.length ? present : [...scene.nodeAt.keys()].slice(0, 1), arrows.filter(a => elapsed >= a.at).map(a => a.middle), seconds);
+  }
+  for (const step of trail) step.node.classList.toggle("on", elapsed >= step.at);
+  [...$("bullets").children].forEach((b, i) => b.classList.toggle("on", elapsed >= scene.bulletAt[i]));
+
+  subtitle(scene, elapsed);
+  $("seek").value = time;
+  $("time").textContent = `${clock(time)} / ${clock(board.duration)}`;
+  $("now").textContent = `· ${board.chapters[scene.c].title}`;
+  let before = 0;
+  [...$("segments").children].forEach((segment, i) => {
+    segment.firstChild.style.width = `${clamp01((time - before) / lengths[i]) * 100}%`;
+    before += lengths[i];
+  });
+}
+
+// a palavra acende no mesmo instante em que a peça citada se move
+function subtitle(scene, elapsed) {
+  const at = captionAt(scene, time);
+  if (at !== caption) {
+    caption = at;
+    const line = el("p");
+    line.className = "enter";
+    words = (scene.captions[at]?.text ?? "").split(" ").map(word => {
+      const node = el("i", word, line);
+      line.append(" ");
+      return node;
+    });
+    $("caption").replaceChildren(line);
+  }
+  const before = scene.captions.slice(0, at).reduce((sum, c) => sum + c.text.split(" ").length, 0);
+  const spoken = Math.floor(elapsed / scene.duration * scene.words.length + .15) - before;
+  words.forEach((node, i) => {
+    node.classList.toggle("said", i <= spoken);
+    node.classList.toggle("now", i === spoken);
+  });
+}
+
+function captionAt(scene, t) {
+  let index = scene.captions.length - 1;
+  while (index > 0 && scene.captions[index].start > t) index--;
+  return index;
+}
+const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+// voz do sistema ou do navegador; por padrão nenhuma voz online é escolhida
+const voice = {on: false, chosen: null, list: [], busy: false, said: "", token: 0};
+function pickVoice() {
+  const all = (window.speechSynthesis?.getVoices() ?? []).filter(v => v.lang.toLowerCase().startsWith("pt"));
+  const score = v => (v.localService ? 0 : 2) + (/br/i.test(v.lang) ? 0 : 1);
+  voice.list = all.sort((a, b) => score(a) - score(b));
+  $("voice").replaceChildren(new Option("Sem voz", ""), ...voice.list.map((v, i) =>
+    new Option(v.name.replace(/^Microsoft |^Google /, "").split(" - ")[0].replace(" Online (Natural)", " natural") + (v.localService ? "" : " (online)"), i)));
+  const kept = voice.list.findIndex(v => v.name === voice.chosen?.name);
+  voice.chosen = voice.list[kept] ?? voice.list.find(v => v.localService) ?? null;
+  $("voice").value = voice.on && voice.chosen ? voice.list.indexOf(voice.chosen) : "";
+  $("note").textContent = voice.list.length ? "" : "Não há voz em português neste navegador. As legendas continuam.";
+}
+function setVoice(on, chosen = voice.chosen) {
+  hush();
+  voice.chosen = chosen;
+  voice.on = on && !!chosen;
+  $("voice").value = voice.on ? voice.list.indexOf(chosen) : "";
+  // voz online manda o texto para fora: quem escolhe precisa saber
+  $("note").textContent = voice.on && !chosen.localService ? "Voz online: o texto da narração é enviado ao fornecedor do navegador." : "";
+}
+function hush() {
+  voice.token++;
+  voice.busy = false;
+  voice.said = "";
+  window.speechSynthesis?.cancel();
+}
+function speak(key, text) {
+  hush();
+  const token = voice.token;
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.voice = voice.chosen;
+  utterance.lang = voice.chosen.lang;
+  utterance.rate = speed;
+  utterance.onend = utterance.onerror = () => { if (token === voice.token) voice.busy = false; };
+  voice.said = key;
+  voice.busy = true;
+  voice.limit = performance.now() + text.length * 150 / speed + 4000;
+  speechSynthesis.speak(utterance);
+}
+
+function tick(now) {
+  const seconds = last === null ? 0 : Math.min((now - last) / 1000, .25);
+  last = now;
+  if (playing) {
+    let next = Math.min(time + seconds * speed, board.duration);
+    // alguns navegadores não avisam o fim da fala: depois do prazo, segue
+    if (voice.busy && now > voice.limit) voice.busy = false;
+    if (voice.on) {
+      const scene = scenes[sceneAt(time)];
+      const at = captionAt(scene, time);
+      const key = `${sceneAt(time)}:${at}`;
+      if (voice.said !== key) speak(key, scene.captions[at].text);
+      // o relógio espera a fala terminar antes de passar da legenda
+      if (voice.busy) next = Math.min(next, Math.max(time, scene.captions[at].end - .05));
+    }
+    time = next;
+    if (time >= board.duration) {
+      pause();
+      // um instante a mais para o último quadro entrar no arquivo
+      if (recording) setTimeout(() => stopRecording(true), 600);
+    }
+  }
+  draw(seconds);
+  requestAnimationFrame(tick);
+}
+
+const ICONS = {
+  play: "M8 5v14l11-7z", pause: "M7 5h4v14H7zM13 5h4v14h-4z", prev: "M6 5h2v14H6zM20 5v14L9 12z",
+  next: "M16 5h2v14h-2zM4 5l11 7L4 19z", save: "M11 4h2v9l3-3 1.4 1.4L12 16.8l-5.4-5.4L8 10l3 3zM5 18h14v2H5z",
+  full: "M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z",
+};
+function icon(target, name) {
+  const node = svg("svg", {class: "i", viewBox: "0 0 24 24", "aria-hidden": "true"});
+  svg("path", {d: ICONS[name]}, node);
+  target.replaceChildren(node);
+}
+
+function play() {
+  if (playing) return;
+  if (time >= board.duration) time = 0;
+  $("cover").hidden = true;
+  playing = true;
+  icon($("play"), "pause");
+  $("play").setAttribute("aria-label", "Pausar");
+  wake();
+}
+function pause() {
+  playing = false;
+  icon($("play"), "play");
+  $("play").setAttribute("aria-label", "Assistir");
+  hush();
+  wake();
+}
+function toggle() {
+  if (recording) return;
+  playing ? pause() : play();
+  icon($("flash"), playing ? "play" : "pause");
+  $("flash").classList.remove("go");
+  void $("flash").offsetWidth;
+  $("flash").classList.add("go");
+}
+function go(t) {
+  time = Math.max(0, Math.min(t, board.duration));
+  $("cover").hidden = true;
+  hush();
+  draw(0);
+}
+
+// em tela cheia os controles somem enquanto o vídeo roda e o mouse está parado
+let idleTimer = 0;
+function wake() {
+  $("main").classList.remove("quiet");
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (playing && !$("controls").matches(":hover,:focus-within")) $("main").classList.add("quiet");
+  }, 2500);
+}
+
+/* ---------- baixar o vídeo: o navegador grava a própria aba enquanto toca ---------- */
+let recording = null;
+// H.264 primeiro: é o que abre em qualquer player
+const FORMATS = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2",
+  "video/mp4;codecs=avc1,opus", "video/mp4", "video/webm"];
+
+function askExport() {
+  pause();
+  const supported = !!(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder && window.CropTarget);
+  $("about").textContent = supported
+    ? `O vídeo é gravado enquanto toca, então leva o tempo dele (${clock(board.duration)}).`
+    : "Este navegador não grava a própria aba. Abra o arquivo no Chrome ou no Edge, no computador.";
+  $("record").disabled = !supported;
+  $("export").showModal();
+}
+
+async function record() {
+  $("export").close();
+  const streams = [];
+  try {
+    const screen = await navigator.mediaDevices.getDisplayMedia({video: {frameRate: 30, width: {ideal: 2560}, height: {ideal: 1440}}, audio: false, preferCurrentTab: true});
+    streams.push(screen);
+    const [video] = screen.getVideoTracks();
+    document.body.classList.add("recording");
+    // recorta só o palco; falha se a pessoa escolher outra janela
+    await video.cropTo(await CropTarget.fromElement($("frame")));
+    const tracks = [video];
+    if ($("mic").checked) {
+      const mic = await navigator.mediaDevices.getUserMedia({audio: true});
+      streams.push(mic);
+      tracks.push(...mic.getAudioTracks());
+    }
+    const type = FORMATS.find(format => MediaRecorder.isTypeSupported(format));
+    const recorder = new MediaRecorder(new MediaStream(tracks), {mimeType: type, videoBitsPerSecond: 6_000_000});
+    const spoke = voice.on;
+    const chunks = [];
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    recording = {recorder, streams, keep: false};
+    recorder.onstop = () => { finish(chunks, type); if (spoke) setVoice(true); };
+    video.onended = () => stopRecording(false);
+    setVoice(false);
+    speed = 1;
+    $("speed").value = "1";
+    go(0);
+    // meio segundo para o recorte valer antes do primeiro quadro
+    await new Promise(done => setTimeout(done, 500));
+    // Esc ou "parar de compartilhar" podem ter chegado durante a espera
+    if (recording.cancelled || video.readyState === "ended") {
+      recorder.onstop();
+      return;
+    }
+    recorder.start(1000);
+    // aba escondida: espera ela voltar para começar
+    if (document.hidden) recorder.pause();
+    else play();
+  } catch (error) {
+    streams.forEach(s => s.getTracks().forEach(t => t.stop()));
+    document.body.classList.remove("recording");
+    recording = null;
+    $("note").textContent = "Não foi possível gravar. Escolha esta aba e permita o microfone, se marcou a opção.";
+  }
+}
+
+function stopRecording(keep) {
+  if (!recording) return;
+  // ainda preparando: anota o pedido, que é conferido antes de começar
+  if (recording.recorder.state === "inactive") { recording.cancelled = true; return; }
+  recording.keep = keep;
+  recording.recorder.stop();
+}
+
+function finish(chunks, type) {
+  const {keep, streams} = recording;
+  recording = null;
+  streams.forEach(s => s.getTracks().forEach(t => t.stop()));
+  document.body.classList.remove("recording");
+  pause();
+  if (!keep) {
+    $("note").textContent = "Gravação cancelada.";
+    return;
+  }
+  const extension = type.startsWith("video/mp4") ? "mp4" : "webm";
+  download(new Blob(chunks, {type}), `${board.name}.${extension}`);
+  $("note").textContent = `Vídeo salvo em ${extension.toUpperCase()} na pasta de downloads.`;
+}
+
+function download(blob, name) {
+  const link = el("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
+// com a aba escondida o navegador para de desenhar: a gravação espera junto
+document.addEventListener("visibilitychange", () => {
+  if (!recording || recording.recorder.state === "inactive") return;
+  if (document.hidden) { recording.recorder.pause(); pause(); }
+  else { recording.recorder.resume(); play(); }
+});
+
+/* ---------- relatório: o Markdown montado pelo servidor, sem HTML do repositório ---------- */
+function inline(text, parent) {
+  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*|\[[^\]]+\]\(#[\w-]*\))/g;
+  text.split(pattern).forEach((piece, i) => {
+    if (!piece) return;
+    if (i % 2 === 0) return parent.append(piece);
+    if (piece.startsWith("**")) return inline(piece.slice(2, -2), el("strong", undefined, parent));
+    if (piece.startsWith("`")) return el("code", piece.slice(1, -1), parent);
+    if (piece.startsWith("*")) return inline(piece.slice(1, -1), el("em", undefined, parent));
+    const [, label, target] = piece.match(/\[([^\]]+)\]\((#[\w-]*)\)/);
+    el("a", label, parent).href = target;
+  });
+}
+
+// o diagrama do documento é o mesmo do vídeo, com todas as peças acesas
+function fullMap() {
+  const points = [...boxes.values()];
+  const x = Math.min(...points.map(p => p.x)) - W / 2 - 20, y = Math.min(...points.map(p => p.y)) - H / 2 - 40;
+  const width = Math.max(...points.map(p => p.x)) + W / 2 + 20 - x, height = Math.max(...points.map(p => p.y)) + H / 2 + 40 - y;
+  const map = svg("svg", {viewBox: `${x} ${y} ${width} ${height}`, role: "img", "aria-label": "Diagrama das peças"});
+  for (const {node} of edges) map.append(node.cloneNode());
+  for (const node of nodes.values()) {
+    const copy = node.cloneNode(true);
+    copy.setAttribute("class", "node in");
+    map.append(copy);
+  }
+  return map;
+}
+
+function markdown(source, root) {
+  const lines = source.split("\n");
+  const cells = line => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, "|"));
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const title = line.match(/^(#{1,3}) (.*)$/);
+    if (line.startsWith("```")) {
+      const kind = line.slice(3).trim(), inside = [];
+      while (++i < lines.length && !lines[i].startsWith("```")) inside.push(lines[i]);
+      if (kind === "mermaid") root.append(fullMap());
+      else el("pre", inside.join("\n"), root);
+    } else if (title) {
+      const node = el("h" + title[1].length, undefined, root);
+      inline(title[2], node);
+      node.id = plain(title[2]).replace(/ /g, "-");
+    } else if (line.startsWith("|")) {
+      const table = el("table", undefined, root);
+      const row = (text, tag) => {
+        const tr = el("tr", undefined, table);
+        for (const cell of cells(text)) inline(cell, el(tag, undefined, tr));
+      };
+      row(line, "th");
+      for (i += 2; i < lines.length && lines[i].startsWith("|"); i++) row(lines[i], "td");
+      i--;
+    } else if (line.startsWith("- ")) {
+      const list = el("ul", undefined, root);
+      for (; i < lines.length && lines[i].startsWith("- "); i++) inline(lines[i].slice(2), el("li", undefined, list));
+      i--;
+    } else if (line.startsWith("> ")) {
+      inline(line.slice(2), el("blockquote", undefined, root));
+    } else if (line.trim()) {
+      inline(line, el("p", undefined, root));
+    }
+  }
+}
+
+function tab(report) {
+  if (report) pause();
+  $("player").hidden = report;
+  $("report").hidden = !report;
+  $("tab-video").setAttribute("aria-selected", !report);
+  $("tab-report").setAttribute("aria-selected", report);
+}
+
+const lengths = board.chapters.map(c => c.scenes.reduce((sum, s) => sum + s.duration, 0));
+for (const length of lengths) {
+  const segment = el("span", undefined, $("segments"));
+  segment.style.flex = `${length} 1 0`;
+  el("i", undefined, segment);
+}
+$("seek").max = board.duration;
+$("seek").oninput = e => go(Number(e.target.value));
+$("track").onpointermove = e => {
+  const box = $("track").getBoundingClientRect();
+  const t = clamp01((e.clientX - box.left) / box.width) * board.duration;
+  const scene = scenes[sceneAt(t)];
+  $("tip").textContent = `${clock(t)} · ${board.chapters[scene.c].title}`;
+  $("tip").style.left = `${Math.max(80, Math.min(box.width - 80, e.clientX - box.left))}px`;
+  $("tip").hidden = false;
+};
+$("track").onpointerleave = () => { $("tip").hidden = true; };
+$("play").onclick = toggle;
+$("frame").onclick = e => { if (!e.target.closest("button")) toggle(); };
+$("start").onclick = play;
+$("start").hidden = false;
+$("main").classList.remove("idle");
+const previousScene = () => go(scenes[Math.max(0, sceneAt(time) - (time - scenes[sceneAt(time)].start > 2 ? 0 : 1))].start);
+const nextScene = () => go(scenes[Math.min(scenes.length - 1, sceneAt(time) + 1)].start);
+$("prev").onclick = previousScene;
+$("next").onclick = nextScene;
+$("speed").onchange = e => { speed = Number(e.target.value); hush(); };
+$("voice").onchange = e => e.target.value === "" ? setVoice(false) : setVoice(true, voice.list[Number(e.target.value)]);
+function fullscreen() {
+  if (document.fullscreenElement) return document.exitFullscreen();
+  $("main").requestFullscreen().catch(() => { $("note").textContent = "Este visualizador não permite tela cheia. Abra o arquivo no navegador."; });
+}
+$("full").onclick = fullscreen;
+$("frame").ondblclick = fullscreen;
+addEventListener("pointermove", wake);
+addEventListener("keydown", e => {
+  if (recording) {
+    e.preventDefault();
+    if (e.key === "Escape") stopRecording(false);
+    return;
+  }
+  if ($("export").open) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest("select") || !$("report").hidden) return;
+  const actions = {
+    " ": toggle, k: toggle, f: fullscreen, n: nextScene, p: previousScene,
+    m: () => setVoice(!voice.on), ArrowLeft: () => go(time - 5), ArrowRight: () => go(time + 5),
+    j: () => go(time - 10), l: () => go(time + 10),
+  };
+  const action = actions[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  if (!action) return;
+  // evita que o espaço também acione o botão em foco
+  e.preventDefault();
+  wake();
+  action();
+});
+addEventListener("keyup", e => { if (e.key === " " && e.target.closest("#player button")) e.preventDefault(); });
+
+icon($("play"), "play");
+icon($("prev"), "prev");
+icon($("next"), "next");
+icon($("full"), "full");
+icon($("save"), "save");
+$("save").onclick = askExport;
+$("cancel").onclick = () => $("export").close();
+$("record").onclick = record;
+if (board.report) {
+  markdown(board.report, $("doc"));
+  $("tabs").hidden = false;
+  $("tab-video").onclick = () => tab(false);
+  $("tab-report").onclick = () => tab(true);
+  $("pdf").onclick = () => print();
+  $("md").onclick = () => download(new Blob([board.report], {type: "text/markdown"}), `${board.name}-relatorio.md`);
+  addEventListener("beforeprint", () => tab(true));
+}
+
+// cabe na largura e na altura: em tela cheia a sobra é dos controles
+function fit() {
+  const {clientWidth: width, clientHeight: height} = $("frame");
+  const scale = Math.min(width / 1280, height / 720);
+  $("stage").style.transform = `translate(${(width - 1280 * scale) / 2}px,${(height - 720 * scale) / 2}px) scale(${scale})`;
+}
+new ResizeObserver(fit).observe($("frame"));
+document.title = board.title;
+document.querySelector("#cover h1").textContent = board.title;
+document.querySelector("#cover p").textContent = `${board.name} · ${clock(board.duration)}`;
+window.speechSynthesis?.addEventListener("voiceschanged", pickVoice);
+pickVoice();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

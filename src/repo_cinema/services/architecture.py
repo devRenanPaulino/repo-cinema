@@ -3,7 +3,7 @@
 from collections import Counter
 from pathlib import PurePosixPath
 
-from repo_cinema.domain import facts, file_rules, report
+from repo_cinema.domain import facts, file_rules, redaction, report
 from repo_cinema.domain.analysis import Analysis, Claim, Evidence
 from repo_cinema.infra import output
 from repo_cinema.services import mapping
@@ -192,8 +192,12 @@ def validate_analysis(project_id: str, analysis: Analysis) -> dict:
     # o roteiro do vídeo parte desta análise
     project.cache["analysis"] = analysis
     text = report.render(project.name, analysis, coverage)
+    # o documento é texto da LLM: pode ter copiado um segredo do código
+    text = "\n".join(redaction.redact(text.split("\n")))
+    # vai também para dentro do player.html
+    project.cache["report"] = text
     try:
-        path = output.save(project.name, "relatorio.md", text)
+        path = output.save(project.slug, "relatorio.md", text)
         result["saved_to"] = str(path)
     except OSError:
         # sem arquivo, o texto é o único jeito de o usuário receber o relatório.

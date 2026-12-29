@@ -219,6 +219,8 @@ PYTHON_TRY = "def f():\n    try:\n        a()\n    except E:\n        b()\n"
 SCRIPT_IF = "if (x) {\n  a()\n} else {\n  b()\n}\nc()\n"
 SCRIPT_BODY = "function f() {\n  const x = 1\n  return x\n}\n"
 OWN_LINE_BRACE = "if (x)\n{\n  a();\n}\n"
+JSX_SELF_CLOSING = "<Input\n  value={v}\n/>\n"
+JSX_OPEN_TAG = "<div\n  id={i}\n>\n  x\n</div>\n"
 BRACE_LIST = "[\n  { a: 1 },\n  {\n    a: 2,\n  },\n]\n"
 
 
@@ -239,6 +241,10 @@ BRACE_LIST = "[\n  { a: 1 },\n  {\n    a: 2,\n  },\n]\n"
         (OWN_LINE_BRACE, 1, 1, False),
         (OWN_LINE_BRACE, 1, 4, True),
         (BRACE_LIST, 2, 2, True),
+        (JSX_SELF_CLOSING, 1, 2, False),
+        (JSX_SELF_CLOSING, 1, 3, True),
+        (JSX_OPEN_TAG, 1, 2, False),
+        (JSX_OPEN_TAG, 1, 5, True),
     ],
 )
 def test_code_cut_cannot_leave_a_block_open(

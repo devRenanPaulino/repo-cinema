@@ -16,7 +16,7 @@ from repo_cinema.services.repository import Project, get_project
 LONG_VIDEO_SECONDS = 8 * 60
 
 # linha que só existe dentro de um bloco ainda aberto
-_CONTINUES_BLOCK = re.compile(r"[}\])]|</|(else|elif|except|finally|catch)\b")
+_CONTINUES_BLOCK = re.compile(r"[}\])]|</|/>|>$|(else|elif|except|finally|catch)\b")
 
 _MATERIAL = {
     "summary": True,

@@ -168,9 +168,14 @@ def _mask_assignments(line: str) -> str:
     position = 0
     while found := _ASSIGNED.search(line, position):
         name, quote, value = found[1], found[3], found[4]
-        # aspa que fecha um texto: o que vem depois é código, não um valor. Segue
-        # do caractere seguinte, para não engolir um segredo mais à frente
-        if _closes_a_string(line, found.start(3), quote) or _is_not_secret(name, value):
+        # É código entre duas strings só com os três sinais juntos; na dúvida, esconde.
+        # Segue do caractere seguinte, para não engolir um segredo mais à frente
+        between = (
+            value.startswith((" ", ",", ")", "+", "."))
+            and value.endswith((" ", ",", "+", "(", "="))
+            and _closes_a_string(line, found.start(3), quote)
+        )
+        if between or _is_not_secret(name, value):
             position = found.start() + 1
             continue
         line = line[: found.start(4)] + MASK + line[found.end(4) :]

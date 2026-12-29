@@ -145,3 +145,45 @@ def test_huge_lines_are_masked_before_any_pattern_sees_them():
 
     assert redact(lines) == [MASK, MASK]
     assert time.monotonic() - started < 1
+
+
+# Cada senha é testada depois de cada contexto que já enganou a máscara. Um exemplo
+# solto passa sozinho; é a combinação que costuma reabrir um vazamento.
+_PASSWORDS = [
+    "hunter2222",
+    "+Abc12345!",
+    ")k9#Lm2pQ",
+    ",Zx81qwerty",
+    ".env-Pass99",
+    " lead-space9",
+    "trail-comma9,",
+    "trail-plus9+",
+    "trail-paren9(",
+    "correct horse battery",
+]
+_BEFORE = [
+    "",
+    's = s.replace(/"/g, ""); ',
+    "# the users' ",
+    "x = rb'abc'; ",
+    "# it's the ",
+    'log("password: ", ',
+    'input("Password: ").strip(); ',
+    'print("password=" + pwd); ',
+    'msg = "say \\"hi\\""; ',
+    '""" docstring """ ',
+    '"""',
+    "`template ${a}` ",
+    '# 3" disk ',
+]
+
+
+@pytest.mark.parametrize("before", _BEFORE)
+@pytest.mark.parametrize("secret", _PASSWORDS)
+@pytest.mark.parametrize("quote", ["'", '"'])
+def test_password_is_hidden_whatever_comes_before_it(before, secret, quote):
+    line = f"{before}password = {quote}{secret}{quote}"
+
+    [shown] = redact([line], "app.py")
+
+    assert secret not in shown

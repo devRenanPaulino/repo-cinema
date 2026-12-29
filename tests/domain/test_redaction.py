@@ -36,9 +36,15 @@ HIDDEN = [
     ("a.cs", '    "Password=Xy9abcd;";', "Xy9abcd"),
     ("a.py", 'token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"', "ghp_abcdefghij"),
     ("a.py", "hook = xoxb-1234567890-abcdefghij", "1234567890"),
+    ("a.py", 'log("password: ", password="realsecret123")', "realsecret123"),
+    ("a.py", '"""password = "abc123def" """', "abc123def"),
+    ("", "it's the password = 'abc123def'", "abc123def"),
+    ("a.py", "key = AKCp8abcdefghij", "AKCp8abcdefghij"),
 ]
 
 KEPT = [
+    ("a.py", "scheduler = APBackgroundScheduler"),
+    ("a.py", 'input("Password: ").strip() or "x"'),
     ("a.py", "verify_password(password, db_user.hashed_password)"),
     ("a.py", "password = settings.SMTP_PASSWORD"),
     ("a.py", "url = f'postgres://app:${PASSWORD}@db/app'"),
@@ -131,3 +137,11 @@ def test_very_long_lines_do_not_hang(line):
     redact([line], ".env")
 
     assert time.monotonic() - started < 2
+
+
+def test_huge_lines_are_masked_before_any_pattern_sees_them():
+    lines = ["BEGIN " * 30_000, "-----BEGIN " + "A " * 40_000]
+    started = time.monotonic()
+
+    assert redact(lines) == [MASK, MASK]
+    assert time.monotonic() - started < 1

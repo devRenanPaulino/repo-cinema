@@ -7,7 +7,6 @@ As duas são por padrões: cobrem os formatos comuns, não qualquer segredo.
 
 import re
 
-from detect_secrets.plugins.artifactory import ArtifactoryDetector
 from detect_secrets.plugins.aws import AWSKeyDetector
 from detect_secrets.plugins.azure_storage_key import AzureStorageKeyDetector
 from detect_secrets.plugins.discord import DiscordBotTokenDetector
@@ -77,7 +76,6 @@ _SHAPES = re.compile(
 _SERVICES = tuple(
     plugin()
     for plugin in (
-        ArtifactoryDetector,
         AWSKeyDetector,
         AzureStorageKeyDetector,
         DiscordBotTokenDetector,
@@ -95,6 +93,11 @@ _SERVICES = tuple(
         TelegramBotTokenDetector,
         TwilioKeyDetector,
     )
+)
+# regra própria no lugar da do detect-secrets, que apagava nomes como
+# APBackgroundScheduler: a chave do Artifactory sempre traz algum número
+_ARTIFACTORY = re.compile(
+    r"(?<![A-Za-z0-9])(?:AKC|AP[0-9A-F])(?=[A-Za-z]{0,200}\d)[A-Za-z0-9]{8,}"
 )
 _BEARER = re.compile(r"(Bearer\s+)[A-Za-z0-9._~+/=-]{16,}")
 _URL_PASSWORD = re.compile(r"(://[^/\s:@\"']*:)([^@/\s\"'${}]+)(@)")
@@ -123,7 +126,11 @@ def redact(lines: list[str], path: str = "") -> list[str]:
     shown = []
     in_key = False
     for line in lines:
-        if (
+        # antes de qualquer padrão: nenhum deles chega a ver uma linha enorme
+        if len(line) > MAX_LINE:
+            in_key = "BEGIN " in line and "PRIVATE KEY-----" in line
+            shown.append(MASK)
+        elif (
             in_key
             and (_KEY_END.search(line) or _KEY_BODY.fullmatch(line.strip()))
             or _KEY_BEGIN.search(line)
@@ -137,9 +144,7 @@ def redact(lines: list[str], path: str = "") -> list[str]:
 
 
 def _redact_line(line: str, config: bool) -> str:
-    if len(line) > MAX_LINE:
-        return MASK
-    line = _ASSIGNED.sub(_mask_assigned, line)
+    line = _mask_assignments(line)
     if config:
         line = _UNQUOTED.sub(_mask_unquoted, line)
         line = _ENV_SPACE.sub(rf"\g<1>{MASK}\g<3>", line)
@@ -149,6 +154,7 @@ def _redact_line(line: str, config: bool) -> str:
     line = _URL_PASSWORD.sub(rf"\g<1>{MASK}\g<3>", line)
     line = _BEARER.sub(rf"\g<1>{MASK}", line)
     line = _SHAPES.sub(MASK, line)
+    line = _ARTIFACTORY.sub(MASK, line)
     for plugin in _SERVICES:
         for secret in plugin.analyze_string(line):
             # um achado vazio faria a troca espalhar a máscara pela linha toda
@@ -157,16 +163,54 @@ def _redact_line(line: str, config: bool) -> str:
     return line
 
 
-def _mask_assigned(found: re.Match) -> str:
-    name, separator, quote = found.group(1, 2, 3)
-    value = found[4]
-    # começa e termina como pedaço de código: é o que ficou entre duas strings
-    between = value.lstrip().startswith((",", ")", "+")) and value.rstrip().endswith(
-        (",", "+", "(")
+def _mask_assignments(line: str) -> str:
+    """Mascara o valor entre aspas de cada nome que sugere segredo."""
+    position = 0
+    while found := _ASSIGNED.search(line, position):
+        name, quote, value = found[1], found[3], found[4]
+        # aspa que fecha um texto: o que vem depois é código, não um valor. Segue
+        # do caractere seguinte, para não engolir um segredo mais à frente
+        if _closes_a_string(line, found.start(3), quote) or _is_not_secret(name, value):
+            position = found.start() + 1
+            continue
+        line = line[: found.start(4)] + MASK + line[found.end(4) :]
+        position = found.start(4) + len(MASK) + 1
+    return line
+
+
+def _closes_a_string(line: str, at: int, quote: str) -> bool:
+    opened = ""
+    # aspas triplas abrem um bloco de texto, e o que está nele é lido como linha comum
+    before = line[:at].replace(quote * 3, "")
+    for index, char in enumerate(before):
+        if char not in "\"'`" or _is_escaped(before, index):
+            continue
+        if opened:
+            opened = "" if char == opened else opened
+        # apóstrofo no meio de uma palavra não abre texto
+        elif not (char == "'" and _inside_a_word(before, index)):
+            opened = char
+    return opened == quote
+
+
+def _is_escaped(text: str, index: int) -> bool:
+    start = index
+    while start and text[start - 1] == "\\":
+        start -= 1
+    return (index - start) % 2 == 1
+
+
+def _inside_a_word(text: str, index: int) -> bool:
+    return (
+        0 < index < len(text) - 1
+        and text[index - 1].isalpha()
+        and text[index + 1].isalpha()
+        # f'..', r'..', b'..' e u'..' são prefixos, não palavras
+        and not (
+            text[index - 1] in "rRbBfFuU"
+            and (index < 2 or not text[index - 2].isalnum())
+        )
     )
-    if between or _is_not_secret(name, value):
-        return found[0]
-    return f"{name}{separator}{quote}{MASK}{quote}"
 
 
 def _mask_unquoted(found: re.Match) -> str:

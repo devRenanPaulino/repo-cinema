@@ -19,12 +19,16 @@ com * no file_map, modelos de dados, configuração, compose, CI e pelo menos um
    - o que é o projeto, para quem é, o que as pessoas fazem com ele e se é preciso \
 instalar ou pagar, em palavras simples, a partir do README e das telas ou rotas;
    - quais são as peças, o que cada uma faz e quem fala com quem (protocolo e dado);
-   - o caminho dos principais fluxos, passo a passo, e o que acontece quando falham;
-   - onde os dados são gravados;
+   - o caminho dos principais fluxos, do gesto inicial ao resultado, e o que acontece quando falham;
+   - onde os dados são gravados e, se houver, como conflito e exclusão se resolvem, que \
+cifra é usada, em que formatos se exporta e quais dá para reabrir;
+   - se for biblioteca, como instalar e usar no próprio projeto;
    - quais decisões foram tomadas, o ganho, o custo e o porquê;
    - o que quebra primeiro, inclusive se o banco ou um serviço externo cair;
    - configuração, deploy, CI, observabilidade e testes;
-   - por onde começar uma mudança, e como rodar e testar o projeto.
+   - por onde começar uma mudança, e como rodar e testar o projeto. Para mudanças \
+comuns (um texto e suas traduções, um valor padrão, uma opção ou atalho, um limite), \
+diga os arquivos.
 Inclua os fluxos que qualquer pessoa alcança sem login, como cadastro e recuperação \
 de senha. Antes de afirmar uma proteção ("não revela quem tem conta", "só o dono \
 acessa"), leia todas as rotas que tocam no mesmo dado: uma delas pode desfazer a \
@@ -114,14 +118,14 @@ perder o armazenamento principal. Comece pela dúvida de quem assiste ("e se o b
 cair?"), diga o que isso significa para a pessoa do exemplo, e então o motivo técnico \
 e, se houver, como perceber. Feche com uma cena de resumo: uma table com sintoma, onde \
 olhar e causa, a começar por "fiz e não apareceu".
-6. change: por onde começar uma mudança, com o arquivo na tela, como rodar e testar, \
-como ela chega à produção e o que mais ela afeta. Sem peça nova: mostre o deploy com \
+6. change: leve uma mudança pequena e real do arquivo, na tela, até o teste; diga como \
+rodar, como ela chega à produção e o que mais ela afeta. Sem peça nova: mostre o deploy com \
 bullets ou terminal. A última cena responde à pergunta do overview e mostra o estado \
 final do exemplo.
 
 O que o material não mostrar (instalação, preço, testes, produção) fica de fora.
 Mire em 4 a 6 minutos: de 580 a 860 palavras, em 16 a 24 cenas de cerca de 36 \
-palavras. Até 1150 palavras só com três fluxos que façam falta. Projeto pequeno pode \
+palavras; project e overview somam no máximo um quinto. Até 1150 palavras só com três fluxos que façam falta. Projeto pequeno pode \
 ter menos."""
 
 _SHORT = """Escreva o roteiro de um vídeo de cerca de 90 segundos que apresenta este projeto a \
@@ -179,7 +183,8 @@ picture, não. Se a fala volta a um item, repita a marca: a tela não fica mais 
 
 Tela: escolha a frase que a cena precisa provar. Sem som, a tela deve mostrá-la \
 acontecendo. Algo passa adiante: arrows. Muda de estado: table com antes e depois. É \
-aceito ou recusado: request com esse resultado. Code só se a linha acesa contém a ideia.
+aceito ou recusado: request com esse resultado. Code só se a linha acesa contém a ideia: a condição \
+que decide, não só a chamada. Depois do project, palavras soltas nunca são a tela toda.
 Fala: "[1] O pedido fica pendente. [2] Pago, vira enviado." Tela: table "antes de \
 pagar, pendente"; "depois, enviado". Ruim: caixas Loja e Banco soltas.
 - title da cena: o objetivo dela ("Descobrir quem pede");

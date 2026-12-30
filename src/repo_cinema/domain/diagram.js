@@ -36,6 +36,7 @@ function mix(color, back, amount) {
 }
 
 /* ---------- dados ---------- */
+const GENERIC = /^chamada( (de|da) (fun[cç][aã]o|m[eé]todo))?$/i;
 // várias ligações entre as mesmas peças, no mesmo sentido, viram uma seta só
 function prepare(board) {
   const ids = new Set(board.components.map(c => c.id));
@@ -44,13 +45,21 @@ function prepare(board) {
     if (c.source === c.target || !ids.has(c.source) || !ids.has(c.target)) continue;
     const key = `${c.source} ${c.target}`;
     const pair = pairs.get(key) ?? {from: c.source, to: c.target, labels: [], details: [], dashed: true};
-    if (!pair.labels.includes(c.protocol)) pair.labels.push(c.protocol);
+    // "chamada de função" repetido em toda seta só atrapalha: seta sem texto é isso
+    if (!GENERIC.test(c.protocol.trim()) && !pair.labels.includes(c.protocol)) pair.labels.push(c.protocol);
     if (c.data) pair.details.push(c.data);
     pair.dashed &&= !!c.dashed;
     pairs.set(key, pair);
   }
   const edges = [...pairs.values()].map((e, i) => ({...e, i, label: e.labels.join(" / ")}));
   return {nodes: board.components, edges, bands: bandsOf(board.components, edges)};
+}
+
+// o recorte de um fluxo: só as peças dele e as setas entre elas
+function only(data, ids) {
+  const nodes = data.nodes.filter(n => ids.has(n.id));
+  const edges = data.edges.filter(e => ids.has(e.from) && ids.has(e.to));
+  return {nodes, edges, bands: bandsOf(nodes, edges)};
 }
 
 // faixas de cima para baixo: pessoas, grupos na ordem do caminho principal, externos
@@ -168,7 +177,7 @@ function route(data, {rows, at}) {
 
   const wires = data.edges.map(edge => {
     const a = at.get(edge.from), b = at.get(edge.to);
-    const label = clip(edge.label, 12, 500, 168), labelWidth = textWidth(label, 12, 500) + 14;
+    const label = clip(edge.label, 12, 500, 168), labelWidth = label ? textWidth(label, 12, 500) + 14 : 0;
     const wire = {edge, label, labelWidth, parts: []};
     if (a.row === b.row && Math.abs(Math.abs(a.x - b.x) - NW - GAPX) < 1 && labelWidth <= GAPX - 14
         && !data.edges.some(e => e.from === edge.to && e.to === edge.from && e.i < edge.i)) {
@@ -324,6 +333,7 @@ function paint(plan, theme) {
     const [x, y] = e.points.at(-1), before = e.points.findLast(p => Math.hypot(p[0] - x, p[1] - y) > .5);
     const angle = Math.atan2(y - before[1], x - before[0]) * 180 / Math.PI;
     svg("path", {d: "M-9 -5L0 0L-9 5z", fill: t.line, transform: `translate(${x} ${y}) rotate(${angle})`}, g);
+    if (!e.label) continue;
     const tag = svg("g", {class: "tag-of", "data-edge": e.edge.i}, labels);
     svg("rect", {x: e.at[0] - e.labelWidth / 2, y: e.at[1] - 9.5, width: e.labelWidth, height: 19, rx: 6, fill: t.back, "fill-opacity": .94}, tag);
     svg("text", {x: e.at[0], y: e.at[1] + 4, fill: t.label, "font-size": 12, "font-weight": 500, "text-anchor": "middle"}, tag).textContent = e.label;
@@ -359,7 +369,7 @@ function toMermaid(data) {
     }
     if (inside) lines.push("  end");
   });
-  for (const e of data.edges) lines.push(`  n_${e.from} ${e.dashed ? "-.->" : "-->"}|"${safe(e.label)}"| n_${e.to}`);
+  for (const e of data.edges) lines.push(`  n_${e.from} ${e.dashed ? "-.->" : "-->"}${e.label ? `|"${safe(e.label)}"|` : ""} n_${e.to}`);
   return lines.join("\n");
 }
 
@@ -441,6 +451,7 @@ function toExcalidraw(plan) {
       startBinding: {elementId: `n_${e.edge.from}`, focus: 0, gap: 1}, endBinding: {elementId: `n_${e.edge.to}`, focus: 0, gap: 1}});
     cards.get(e.edge.from).boundElements.push({type: "arrow", id});
     cards.get(e.edge.to).boundElements.push({type: "arrow", id});
+    if (!e.label) continue;
     // solto, e não preso à seta: preso, o Excalidraw o moveria para o meio do caminho
     const back = base(`${id}_b`, "rectangle", e.at[0] - e.labelWidth / 2, e.at[1] - 9, e.labelWidth, 18, {strokeColor: "transparent", backgroundColor: "#ffffff"});
     write(`${id}_t`, e.label, e.at[0] - e.labelWidth / 2 + 5, e.at[1] - 8, e.labelWidth - 10, 16, 13, {strokeColor: t.label});
@@ -462,7 +473,7 @@ async function toPng(plan, theme) {
   return new Promise((done, fail) => canvas.toBlob(blob => blob ? done(blob) : fail(new Error("png")), "image/png"));
 }
 
-return {textWidth, clip, prepare, layout, paint, toMermaid, toDrawio, drawioLink, toExcalidraw, toPng};
+return {textWidth, clip, prepare, only, layout, paint, toMermaid, toDrawio, drawioLink, toExcalidraw, toPng};
 })();
 
 /* ---------- a aba: navegar, ver detalhes, seguir um fluxo e exportar ---------- */
@@ -472,6 +483,7 @@ function setupDiagram(board) {
   let view = {x: 0, y: 0, k: 1}, touched = false;
 
   const say = text => { $("note").textContent = text; };
+  const shown = () => flow ? Diagram.only(data, new Set(flow.steps.map(s => s.component))) : data;
   const place = () => { drawing.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`; };
   function fitView() {
     const {clientWidth: w, clientHeight: h} = canvas;
@@ -506,21 +518,17 @@ function setupDiagram(board) {
     // a largura conta o painel de detalhes: abrir o painel não pode trocar as peças de lugar
     const w = $("dbody").clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    plan = Diagram.layout(data, w, h - 44);
+    plan = Diagram.layout(shown(), w, h - 44);
     render();
     if (!touched) fitView();
   }
 
-  // acende a peça e as vizinhas, ou só o caminho do fluxo
+  // acende a peça e as vizinhas (um fluxo já é desenhado só com as peças dele)
   function mark() {
     const nodes = new Set(), wires = new Set();
     if (chosen) {
       nodes.add(chosen);
       for (const e of data.edges) if (e.from === chosen || e.to === chosen) { wires.add(e.i); nodes.add(e.from).add(e.to); }
-    } else if (flow) {
-      const steps = flow.steps.map(s => s.component);
-      steps.forEach(id => nodes.add(id));
-      for (const e of data.edges) if (steps.some((id, i) => i && ((e.from === steps[i - 1] && e.to === id) || (e.to === steps[i - 1] && e.from === id)))) wires.add(e.i);
     }
     drawing.classList.toggle("focused", nodes.size > 0);
     for (const card of drawing.querySelectorAll(".card")) {
@@ -555,7 +563,7 @@ function setupDiagram(board) {
       const shut = el("button", "×", box);
       shut.id = "shut";
       shut.setAttribute("aria-label", "Fechar");
-      shut.onclick = () => { $("flow").value = ""; flow = null; choose(null); };
+      shut.onclick = () => { chosen = null; follow(-1); };
     }
     if (chosen) {
       const node = byId.get(chosen);
@@ -569,7 +577,7 @@ function setupDiagram(board) {
         for (const e of near) {
           const item = el("li", undefined, list);
           goTo(e[other], byId.get(e[other]).name, item);
-          item.append(`: ${e.label}${e.details.length ? `, ${e.details.join("; ")}` : ""}`);
+          item.append(`: ${[e.label, ...e.details].filter(Boolean).join(", ") || "chamada de função"}`);
         }
       }
       if (node.files?.length) {
@@ -592,6 +600,8 @@ function setupDiagram(board) {
     }
   }
   function choose(id) {
+    // uma peça fora do fluxo desenhado: volta à arquitetura completa
+    if (id && flow && !flow.steps.some(s => s.component === id)) follow(-1);
     chosen = id === chosen ? null : id;
     details();
     mark();
@@ -601,12 +611,13 @@ function setupDiagram(board) {
     chosen = null;
     $("flow").value = flow ? index : "";
     details();
-    mark();
+    touched = false;
+    relayout();
   }
 
   $("flow").replaceChildren(new Option("Arquitetura completa", ""), ...(board.flows ?? []).map((f, i) => new Option(`Fluxo: ${f.name}`, i)));
   $("flow").onchange = e => follow(e.target.value === "" ? -1 : Number(e.target.value));
-  $("legend").textContent = "Arraste para mover, role para aproximar e clique numa peça." + (data.edges.some(e => e.dashed) ? " Seta tracejada: o código lido não mostra a ligação." : "");
+  $("legend").textContent = "Arraste para mover, role para aproximar e clique numa peça. A seta sai de quem chama; no vídeo, ela segue o dado." + (data.edges.some(e => !e.label) ? " Seta sem texto: chamada de função." : "") + (data.edges.some(e => e.dashed) ? " Seta tracejada: o código lido não mostra a ligação." : "");
 
   /* arrastar, rolar e pinçar */
   const pointers = new Map();
@@ -658,7 +669,7 @@ function setupDiagram(board) {
   /* exportar */
   const file = extension => `${board.name}-arquitetura.${extension}`;
   // o arquivo não depende do tamanho da janela de quem baixa
-  const sheet = () => Diagram.layout(data, 1600, 1000);
+  const sheet = () => Diagram.layout(shown(), 1600, 1000);
   async function copy(content, done) {
     try {
       await navigator.clipboard.write([new ClipboardItem(content)]);
@@ -679,7 +690,7 @@ function setupDiagram(board) {
   }; };
   act("png", async () => { download(await Diagram.toPng(sheet(), theme), file("png")); say("Imagem salva na pasta de downloads."); });
   act("copy", () => copy({"image/png": Diagram.toPng(sheet(), theme)}, "Imagem copiada. Cole onde quiser."));
-  act("mermaid", () => copy({"text/plain": new Blob([Diagram.toMermaid(data)], {type: "text/plain"})}, "Mermaid copiado. Cole no README, no Notion ou no GitHub."));
+  act("mermaid", () => copy({"text/plain": new Blob([Diagram.toMermaid(shown())], {type: "text/plain"})}, "Mermaid copiado. Cole no README, no Notion ou no GitHub."));
   act("svg", () => save(new XMLSerializer().serializeToString(Diagram.paint(sheet(), theme)), "image/svg+xml", "svg"));
   function visit(url, done) {
     const page = open(url, "_blank");

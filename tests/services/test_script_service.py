@@ -840,3 +840,19 @@ def test_long_keyword_is_refused():
 )
 def test_marks_do_not_change_the_punctuation(narration, spoken):
     assert storyboard.split_marks(narration)[0] == spoken
+
+
+@pytest.mark.parametrize(("chapter", "warned"), [(0, False), (3, True)])
+def test_scene_with_only_words_is_warned_after_the_introduction(
+    analyzed, chapter, warned
+):
+    def only_words(data):
+        scene = data["chapters"][chapter]["scenes"][0]
+        scene["highlight"] = []
+        scene["bullets"] = ["banco"]
+        scene["narration"] = "[1] " + scene["narration"]
+
+    result = validate(analyzed, only_words)
+
+    assert result["valid"], result["errors"]
+    assert any("Só palavras" in w for w in result["warnings"]) == warned

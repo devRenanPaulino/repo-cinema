@@ -146,3 +146,7 @@ def test_page_gets_the_files_and_the_dashes():
     ]
     assert data["connections"][0]["dashed"] is True
     assert data["flows"][0]["steps"][0] == {"component": "api", "action": "recebe"}
+
+
+def test_callback_link_is_not_expected_in_the_imports():
+    assert diagram._WIRE.search("callback onChange")

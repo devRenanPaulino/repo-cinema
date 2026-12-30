@@ -20,7 +20,7 @@ MIN_COMPONENTS_WITH_GROUPS = 7
 # o que passa por fora do código: nenhum import mostra
 _WIRE = re.compile(
     r"https?|\brest\b|graphql|rpc|web ?socket|\bws\b|\bsse\b|amqp|mqtt|kafka|fila|queue|"
-    r"event|mensag|pub/?sub|sql|\btcp|\budp|redis|webhook|smtp|e-?mail|socket|stdio|"
+    r"event|callback|mensag|pub/?sub|sql|\btcp|\budp|redis|webhook|smtp|e-?mail|socket|stdio|"
     r"stdin|\bcli\b|subprocess|arquivo|file|disco|\bipc\b|navegador|browser|bucket|\bs3\b",
     re.IGNORECASE,
 )

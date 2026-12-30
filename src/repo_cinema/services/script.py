@@ -356,6 +356,7 @@ def _warnings(
     warnings += _opening_warnings(project, script)
     warnings += _unknown_routes(project, script)
     warnings += _still_scenes(script)
+    warnings += _label_scenes(script)
 
     flow_chapters = sum(chapter.topic == "flow" for chapter in script.chapters)
     expected = min(len(analysis.flows), wanted.max_flows)
@@ -393,6 +394,25 @@ def _warnings(
         )
 
     return warnings + _length_warnings(script.mode, seconds)
+
+
+def _label_scenes(script: Script) -> list[str]:
+    bare = [
+        f"chapters[{c}].scenes[{s}]"
+        for c, chapter in enumerate(script.chapters)
+        if chapter.topic != "project"
+        for s, scene in enumerate(chapter.scenes)
+        if scene.bullets
+        and not (scene.highlight or scene.arrows or scene.code or scene.panel)
+    ]
+    if not bare:
+        return []
+    return [
+        (
+            f"Só palavras na tela: {', '.join(bare)}. Mostre o que a fala descreve "
+            "com arrows, table, tree, terminal ou code"
+        )
+    ]
 
 
 def _still_scenes(script: Script) -> list[str]:

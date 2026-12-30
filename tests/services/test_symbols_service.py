@@ -57,9 +57,25 @@ def test_list_routes_skips_tests_and_reports_gaps(project_id):
     assert result["files_not_analyzed"] == {"Go": 1}
 
 
-def test_no_route_found_does_not_mean_there_is_none(project_id):
+def test_empty_folder_points_to_the_routes_elsewhere(project_id):
     assert "note" not in symbols.list_routes(project_id)
-    assert "Next.js" in symbols.list_routes(project_id, "docs")["note"]
+    note = symbols.list_routes(project_id, "docs")["note"]
+
+    assert "há 2 no restante" in note
+    # a pasta certa também pode ter rotas que não são lidas
+    assert "Next.js" in note
+
+
+def test_no_route_found_does_not_mean_there_is_none(monkeypatch):
+    def fake_clone(url, destination, timeout=120):
+        (destination / "README.md").write_text("# x\n", encoding="utf-8")
+
+    monkeypatch.setattr(repository, "clone_repository", fake_clone)
+    project = repository.open_repository(URL)
+    result = symbols.list_routes(project.project_id)
+    repository.close_repository(project.project_id)
+
+    assert "Next.js" in result["note"]
 
 
 def test_list_routes_filters_by_folder_and_paginates(project_id, monkeypatch):

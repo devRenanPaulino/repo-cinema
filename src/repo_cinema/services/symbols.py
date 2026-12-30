@@ -41,8 +41,8 @@ def list_routes(project_id: str, folder: str = "", offset: int = 0) -> dict:
 
     prefix = mapping.normalize_path(folder)
     prefix = f"{prefix}/" if prefix else ""
-    routes, not_analyzed = _scanned(project)
-    routes = [r for r in routes if r["path"].startswith(prefix)]
+    found, not_analyzed = _scanned(project)
+    routes = [r for r in found if r["path"].startswith(prefix)]
     page = routes[offset : offset + ROUTES_PAGE_SIZE]
     next_offset = offset + len(page)
 
@@ -53,7 +53,13 @@ def list_routes(project_id: str, folder: str = "", offset: int = 0) -> dict:
         # para a LLM saber o que a busca não cobriu
         "files_not_analyzed": not_analyzed,
     }
-    if not routes:
+    if not routes and found:
+        result["note"] = (
+            f"Nenhuma rota reconhecida nesta pasta, mas há {len(found)} no restante do "
+            "projeto. Confira o nome em folder. Se estiver certo, a pasta pode usar "
+            "um framework que não é lido (ex.: pages/api do Next.js): use read_file."
+        )
+    elif not routes:
         result["note"] = (
             "Nenhuma rota reconhecida. O projeto ainda pode ter rotas: alguns "
             "frameworks não são lidos, como os que criam a rota pelo nome do arquivo "

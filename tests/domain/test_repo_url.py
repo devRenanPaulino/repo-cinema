@@ -78,13 +78,25 @@ def test_allowed_hosts_can_be_extended_by_environment(monkeypatch):
         ("https://gitlab.com/a/b", "https://gitlab.com/a/b/-/blob/abc/{path}#L{line}"),
         (
             "https://bitbucket.org/a/b",
-            "https://bitbucket.org/a/b/src/abc/{path}#lines-",
+            "https://bitbucket.org/a/b/src/abc/{path}#lines-{line}",
         ),
-        ("https://dev.azure.com/a/p/_git/b", "https://dev.azure.com/a/p/_git/b?path=/"),
+        (
+            "https://dev.azure.com/a/p/_git/b",
+            (
+                "https://dev.azure.com/a/p/_git/b?path=/{path}&line={line}"
+                "&lineEnd={line}&lineStartColumn=1&lineEndColumn=1&version=GCabc"
+            ),
+        ),
     ],
 )
 def test_file_url_follows_each_host(url, expected):
-    assert RepoUrl.parse(url).file_url("abc").startswith(expected)
+    assert RepoUrl.parse(url).file_url("abc") == expected
+
+
+def test_azure_file_url_has_no_version_without_a_commit():
+    url = RepoUrl.parse("https://dev.azure.com/a/p/_git/b").file_url("HEAD")
+
+    assert "version=" not in url
 
 
 def test_file_url_is_unknown_for_other_hosts(monkeypatch):

@@ -168,7 +168,7 @@ def _design_warnings(analysis: Analysis) -> list[str]:
     if len(inside) >= MIN_COMPONENTS_WITH_GROUPS and homeless:
         warnings.append(
             f"Peças sem place: {', '.join(homeless)}. Diga onde cada uma roda, para o "
-            "diagrama mostrar as fronteiras"
+            "diagrama mostrar as fronteiras; em biblioteca, deixe vazio"
         )
     return warnings
 

@@ -196,3 +196,17 @@ def test_exports_carry_messages_frames_and_caption(tmp_path, view):
             assert name in found["mermaid"]
             assert name in found["drawio"]
         assert "PostgreSQL" in found["mermaid"]
+
+
+@needs_node
+def test_overview_arrow_stays_short_and_keeps_everything_in_the_panel(tmp_path):
+    long = "pedido com endereço, itens, cupom e forma de pagamento escolhida"
+    links = [arrow("web", "mail", data=text) for text in (long, "aviso", "recibo")]
+
+    found = draw(tmp_path, {**BOARD, "connections": links}, "context")
+
+    [edge] = found["edges"]
+    assert edge["label"].endswith("… e mais 2")
+    assert len(edge["label"]) < 30
+    assert edge["full"] == f"{long}, aviso, recibo"
+    assert long not in found["drawio"]

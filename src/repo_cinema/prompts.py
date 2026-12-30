@@ -81,7 +81,7 @@ evento, webhook). Cada fila ou tópico é uma peça, entre quem envia e quem rec
 - kind: cache, storage (arquivos), gateway (proxy ou balanceador) e cdn só se o código \
 ou a configuração do repositório mostrar. Nunca desenhe o que seria bom ter;
 - place: browser, device (app instalado ou linha de comando) ou server, conforme onde a \
-peça roda. technology: com o que ela é feita, se o repositório disser;
+peça roda; vazio em biblioteca, que roda onde for usada. technology: com o que ela é feita, se o repositório disser;
 - diga na responsibility se a peça guarda o dado original ou uma cópia que pode ser \
 refeita (cache, índice de busca), e de onde a cópia vem;
 - a visão geral sai sozinha de pessoas, sistema e serviços externos: o data dessas \

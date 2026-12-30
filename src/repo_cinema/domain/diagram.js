@@ -70,7 +70,14 @@ function context(board) {
   const connections = board.connections.filter(c => known.has(c.source) && known.has(c.target))
     .map(c => ({...c, source: end(c.source), target: end(c.target), protocol: c.data || c.protocol, data: ""}));
   const system = {id: SYSTEM, name: board.name, kind: "system", responsibility: board.summary ?? ""};
-  return prepare({components: [...around, system], connections});
+  const found = prepare({components: [...around, system], connections});
+  for (const e of found.edges) {
+    // muita coisa passa entre as mesmas pontas: a seta diz a primeira, e o painel diz todas
+    const more = e.labels.length > 1 ? ` e mais ${e.labels.length - 1}` : "";
+    e.full = e.labels.join(", ");
+    e.label = clip(e.labels[0] ?? "", 12, 500, 160 - textWidth(more, 12, 500)) + more;
+  }
+  return found;
 }
 
 // o recorte de um fluxo: só as peças dele e as setas entre elas
@@ -408,7 +415,7 @@ function paint(plan, theme) {
     const tag = svg("g", {class: "tag-of", "data-edge": e.edge.i}, labels);
     svg("rect", {x: e.at[0] - e.labelWidth / 2, y: e.at[1] - 9.5, width: e.labelWidth, height: 19, rx: 6, fill: t.back, "fill-opacity": .94}, tag);
     svg("text", {x: e.at[0], y: e.at[1] + 4, fill: t.label, "font-size": 12, "font-weight": 500, "text-anchor": "middle"}, tag).textContent = e.label;
-    svg("title", {}, tag).textContent = e.edge.details.join("; ");
+    svg("title", {}, tag).textContent = e.edge.full ?? e.edge.details.join("; ");
   }
   for (const {node, x, y, w, h} of plan.nodes) {
     const [, color, icon] = KINDS[node.kind] ?? KINDS.service;
@@ -629,9 +636,9 @@ function setupDiagram(board) {
   }
   function relayout() {
     // a largura conta o painel de detalhes: abrir o painel não pode trocar as peças de lugar
-    const w = $("dbody").clientWidth, h = room();
-    if (!w || h <= 0) return;
-    plan = Diagram.layout(shown(), w, h);
+    const w = $("dbody").clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    plan = Diagram.layout(shown(), w, h - 44);
     render();
     if (!touched) fitView();
   }
@@ -691,7 +698,7 @@ function setupDiagram(board) {
         for (const e of near) {
           const item = el("li", undefined, list);
           goTo(e[other], byId.get(e[other]).name, item);
-          item.append(`: ${[e.label, ...e.details].filter(Boolean).join(", ") || "chamada de função"}${e.async ? " (mensagem)" : ""}`);
+          item.append(`: ${[e.full ?? e.label, ...e.details].filter(Boolean).join(", ") || "chamada de função"}${e.async ? " (mensagem)" : ""}`);
         }
       }
       if (chosen === Diagram.SYSTEM) el("button", "Ver a arquitetura completa", box).onclick = () => follow();

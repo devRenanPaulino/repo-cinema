@@ -3,6 +3,7 @@
 import math
 import re
 import unicodedata
+from fnmatch import fnmatchcase
 from itertools import pairwise
 
 from repo_cinema import prompts
@@ -15,6 +16,12 @@ from repo_cinema.services.repository import Project, get_project
 
 # linha que só existe dentro de um bloco ainda aberto
 _CONTINUES_BLOCK = re.compile(r"[}\])]|</|/>|>$|(else|elif|except|finally|catch)\b")
+# parâmetro dentro de um segmento de rota: {id}, <int:id>, [id], :id ou *
+_PARAM = re.compile(
+    r"\{(?:[^{}]|\{[^{}]*\})*\}|<[^<>]*>|\[[^\[\]]*\]|:\w+(?:\([^()]*\))?|\*+\w*"
+)
+# segmento que captura o resto do caminho, com as barras
+_CATCH_ALL = re.compile(r"\*|\{\*|\{\w+:path\}|<path:|\[\.\.\.")
 
 _MATERIAL = {
     "summary": True,
@@ -504,7 +511,7 @@ def _unknown_routes(project: Project, script: Script) -> list[str]:
         if not any(
             # uma rota pode aceitar vários métodos: "GET,POST"
             (other == "ANY" or method in other.split(","))
-            and _same_route(_segments(path), segments)
+            and _same_route(_segments(path.split("?")[0]), segments)
             for other, segments in known
         )
     ]
@@ -520,17 +527,25 @@ def _unknown_routes(project: Project, script: Script) -> list[str]:
 
 
 def _segments(path: str) -> list[str]:
-    return [part for part in path.split("?")[0].split("/") if part]
+    return [part for part in path.split("/") if part]
 
 
 def _same_route(asked: list[str], route: list[str]) -> bool:
     """A rota pode ter perdido o prefixo na leitura: compara a partir do fim."""
-    if not route or len(route) > len(asked):
-        return not asked and not route
-    return all(
-        r == a or r[0] in "{:<[*"
-        for a, r in zip(reversed(asked), reversed(route), strict=False)
-    )
+    if not route:
+        return not asked
+    # quantos segmentos do pedido sobram, em cada jeito de casar a rota até aqui
+    left = {len(asked)}
+    for part in reversed(route):
+        if _CATCH_ALL.match(part):
+            left = {fewer for n in left for fewer in range(n)}
+            continue
+        # sem regex montada com texto do repositório: o fnmatch não trava
+        pattern = _PARAM.sub("*", part.removesuffix("?"))
+        taken = {n - 1 for n in left if n and fnmatchcase(asked[n - 1], pattern)}
+        # ":id?" e "{id?}" podem faltar no pedido
+        left = taken | left if part.endswith(("?", "?}")) else taken
+    return bool(left)
 
 
 def _shown(chapters: list[contract.Chapter]) -> set[str]:

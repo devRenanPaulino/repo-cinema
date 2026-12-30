@@ -8,7 +8,7 @@ import pytest
 from repo_cinema.domain import player, storyboard
 from repo_cinema.domain.analysis import Analysis
 from repo_cinema.domain.script import Script
-from repo_cinema.infra import output
+from repo_cinema.infra import code_parser, output
 from repo_cinema.services import architecture, mapping, repository, script
 
 URL = "https://github.com/dono/projeto"
@@ -606,6 +606,40 @@ def test_route_with_several_methods_accepts_each_one(analyzed, method, warned):
     project.cache.pop("inventory", None)
     project.cache.pop("routes", None)
     panel = {"type": "request", "method": method, "path": "/login"}
+
+    result = script.validate_script(
+        analyzed, short(lambda d: show(first_scene(d), panel=panel))
+    )
+
+    assert result["valid"], result["errors"]
+    assert any("list_routes" in w for w in result["warnings"]) == warned
+
+
+@pytest.mark.parametrize(
+    ("suffix", "source", "path", "warned"),
+    [
+        (".py", '@app.get("/files/{p:path}")', "/files/a/b.txt", False),
+        (".py", '@app.route("/files/<path:p>")', "/files/a/b.txt", False),
+        (".js", 'app.get("/files/*", h)', "/files/a/b", False),
+        (".js", 'app.get("/users/:id?", h)', "/users", False),
+        (".js", 'app.get("/users/:id?", h)', "/users/42", False),
+        (".py", '@app.get("/report.{fmt}")', "/report.csv", False),
+        (".py", '@app.get("/users/{id}")', "/api/users/42?full=1", False),
+        (".py", '@app.get("/users/me")', "/orders", True),
+        (".py", '@app.get("/report.{fmt}")', "/users.csv", True),
+        (".py", '@app.get("/files/{p:path}")', "/images/a/b", True),
+        (".js", 'app.get("/users/:id?", h)', "/orders", True),
+        (".py", '@app.get("/api/users")', "/users", True),
+    ],
+)
+def test_route_parameters_are_not_taken_for_unknown_routes(
+    analyzed, monkeypatch, suffix, source, path, warned
+):
+    # o formato da rota é o que o analisador devolve
+    code = f"{source}\ndef f(): pass\n" if suffix == ".py" else f"{source}\n"
+    routes = [(r.method, r.path) for r in code_parser.parse(suffix, code)[1]]
+    monkeypatch.setattr(script.symbols, "routes_of", lambda _: routes)
+    panel = {"type": "request", "method": "GET", "path": path}
 
     result = script.validate_script(
         analyzed, short(lambda d: show(first_scene(d), panel=panel))

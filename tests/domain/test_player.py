@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from repo_cinema import player as command
 from repo_cinema.domain import player
 
@@ -64,3 +66,76 @@ def test_secrets_written_by_the_model_never_reach_the_page():
 
     assert "abc123def456" not in page
     assert "hunter2222" not in page
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "DB_PASSWORD=q9w8e7r6t5",
+        "$ export SECRET_KEY=q9w8e7r6t5",
+        "$ docker run -e POSTGRES_PASSWORD=q9w8e7r6t5 postgres",
+        "$ docker run --name=db -e DB_PASSWORD=q9w8e7r6t5 -e API_KEY=q9w8e7r6t5",
+        "oi\nDB_PASSWORD=q9w8e7r6t5",
+        "  -e DB_PASSWORD=q9w8e7r6t5 \\",
+        "-e POSTGRES_PASSWORD=q9w8e7r6t5 postgres",
+        '$ docker run -e "DB_PASSWORD=q9w8e7r6t5" postgres',
+        "$ kubectl create secret generic db --from-literal=password=q9w8e7r6t5",
+        '$ curl -d "user=a&password=q9w8e7r6t5" localhost',
+        "$ curl localhost/login?token=q9w8e7r6t5",
+        "/login?token=q9w8e7r6t5",
+        "user=ana&password=q9w8e7r6t5",
+        "docker run -e DB_PASSWORD=q9w8e7r6t5 postgres",
+    ],
+)
+def test_unquoted_secret_in_a_panel_is_hidden(line):
+    page = player.render({"panel": {"type": "terminal", "lines": [line]}})
+
+    assert "q9w8e7r6t5" not in page
+
+
+def test_private_key_split_in_lines_is_hidden():
+    body = "MIIEpAIBAAKCAQEA7bq9"
+    lines = [
+        "-----BEGIN RSA PRIVATE KEY-----",
+        body,
+        "-----END RSA PRIVATE KEY-----",
+    ]
+
+    assert body not in player.render({"panel": {"type": "terminal", "lines": lines}})
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "$ uv run fastapi dev --port=8000",
+        "$ docker build --secret=id=npm,src=.npmrc .",
+        "$ app --tokenizer=cl100k_base --password-hasher=argon2 --token-expiry=30days",
+        "password: string",
+        "senha: incorreta",
+        "password: obrigatório",
+        "apiKeyId: string",
+    ],
+)
+def test_common_text_in_a_panel_is_shown_as_it_is(line):
+    panel = {"type": "terminal", "lines": [line]}
+
+    assert player.extract(player.render({"panel": panel}))["panel"] == panel
+
+
+def test_page_is_complete_and_loads_nothing_from_outside():
+    page = player.render({"name": "x"})
+
+    assert "__DIAGRAM" not in page
+    assert "const Diagram" in page
+    for outside in ("<script src", "<link", "@import", "url(http"):
+        assert outside not in page
+
+
+def test_picture_bytes_are_not_taken_for_a_secret():
+    src = "data:image/png;base64," + "aB3dE5fG7hJ9kL1m" * 20
+    board = {"pictures": {"img1": {"src": src, "alt": 'token = "abc123def456"'}}}
+
+    page = player.render(board)
+
+    assert src in page
+    assert "abc123def456" not in page

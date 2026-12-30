@@ -3,61 +3,89 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Repo Cinema</title>
 <style>
-@property --tint{syntax:"<color>";inherits:true;initial-value:#6ea8ff}
 :root{color-scheme:dark;--ink:#f2f5ff;--dim:#9aa6c6;--panel:rgba(23,31,58,.82);--line:#33406b;--ui:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;--mono:"Cascadia Mono",Consolas,Menlo,monospace}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:#05070f;color:var(--ink);font:15px/1.4 var(--ui)}
-main{--tint:#6ea8ff;transition:--tint 1s;width:min(100%,calc((100vh - 200px)*16/9));min-width:min(100%,560px);margin:0 auto;padding:12px}
+main{--tint:#6ea8ff;width:min(100%,calc((100vh - 200px)*16/9));min-width:min(100%,560px);margin:0 auto;padding:12px}
 #frame{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:14px;background:#0a0f22}
 #stage{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;overflow:hidden;
   background:radial-gradient(900px 520px at 12% -8%,color-mix(in srgb,var(--tint) 30%,transparent),transparent 70%),radial-gradient(760px 520px at 100% 108%,color-mix(in srgb,var(--tint) 18%,transparent),transparent 70%),linear-gradient(160deg,#0d1430,#080c1c 60%,#0a1026)}
 #grid{position:absolute;inset:0;background-image:radial-gradient(rgba(190,205,255,.13) 1px,transparent 1.6px);background-size:30px 30px;-webkit-mask-image:radial-gradient(ellipse at 50% 45%,#000 30%,transparent 78%);mask-image:radial-gradient(ellipse at 50% 45%,#000 30%,transparent 78%)}
 #chapter{position:absolute;left:44px;top:22px;padding:4px 14px;border-radius:999px;font-size:15px;font-weight:700;color:var(--tint);background:color-mix(in srgb,var(--tint) 14%,transparent);border:1px solid color-mix(in srgb,var(--tint) 45%,transparent)}
 #heading{position:absolute;left:44px;top:58px;right:44px;margin:0;font-size:34px;line-height:1.2;letter-spacing:-.01em}
-.enter{animation:enter .6s cubic-bezier(.2,.8,.2,1) both}
-@keyframes enter{from{opacity:0;transform:translateY(14px)}}
-.view{position:absolute;left:44px;top:116px;width:1192px;height:444px;transition:opacity .55s,transform .55s,visibility .55s}
-.view.away{opacity:0;transform:scale(.97);visibility:hidden}
+.view{position:absolute;left:44px;top:116px;width:1192px;height:444px}
+.view.away{visibility:hidden}
 svg.view{overflow:visible}
-.node .body{opacity:0;transform:translateY(18px) scale(.6);transition:opacity .45s,transform .6s cubic-bezier(.2,1.5,.35,1)}
-.node.in .body{opacity:.42;transform:none}
-.node.on .body{opacity:1;transform:scale(1.07)}
-.node rect{fill:#161e3d;stroke:color-mix(in srgb,var(--kind) 55%,#1a2244);stroke-width:1.5;transition:stroke .4s,fill .4s}
-.node.on rect{fill:color-mix(in srgb,var(--kind) 20%,#161e3d);stroke:var(--kind);stroke-width:2.5;filter:drop-shadow(0 0 14px color-mix(in srgb,var(--kind) 55%,transparent))}
+.node rect{fill:color-mix(in srgb,var(--kind) 9%,#161e3d);stroke:color-mix(in srgb,var(--kind) 55%,#1a2244);stroke-width:1.5}
+.node.on rect{fill:color-mix(in srgb,var(--kind) 20%,#161e3d);stroke:var(--kind);stroke-width:2.2;filter:drop-shadow(0 0 12px color-mix(in srgb,var(--kind) 45%,transparent))}
 .node circle{fill:color-mix(in srgb,var(--kind) 22%,transparent)}
 .node .icon{fill:none;stroke:var(--kind);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.node text{fill:var(--ink);font:650 18px var(--ui)}
-.node .kind{fill:var(--dim);font:500 14px var(--ui)}
-.edge{fill:none;stroke:#46568c;stroke-width:1.5;stroke-dasharray:1;stroke-dashoffset:1;opacity:0;transition:stroke-dashoffset .9s ease,opacity .5s}
-.edge.in{stroke-dashoffset:0;opacity:.45}
-.wire{fill:none;stroke:var(--tint);stroke-width:3;stroke-linecap:round;stroke-dasharray:1}
+.node text{fill:var(--ink);font:650 19.5px var(--ui)}
+.node .group{fill:#b4bfdd;font:500 14px var(--ui)}
+.wire{fill:none;stroke:var(--tint);stroke-width:3.5;stroke-dasharray:1}
 .head{fill:var(--tint)}
-.label rect{fill:#0c1230;stroke:color-mix(in srgb,var(--tint) 60%,transparent)}
-.label text{fill:var(--ink);font:600 16px var(--ui);text-anchor:middle}
+.label rect{fill:#0c1230;stroke:color-mix(in srgb,var(--tint) 45%,transparent)}
+.label text{fill:var(--ink);font:600 17px var(--ui);text-anchor:middle}
 .packet{fill:#fff;filter:drop-shadow(0 0 6px var(--tint))}
-#code{display:flex;flex-direction:column;gap:10px}
+#code{display:flex;flex-direction:column;justify-content:center;gap:10px}
 #path{display:flex;flex-wrap:wrap;gap:8px;font-size:15px}
-#path span{padding:5px 14px;border:1px solid var(--line);border-radius:999px;background:var(--panel);opacity:.4;transform:translateY(4px);transition:.45s}
-#path span.on{opacity:1;transform:none;border-color:var(--tint);box-shadow:0 0 18px color-mix(in srgb,var(--tint) 35%,transparent)}
+#path span{padding:5px 14px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--dim)}
+#path span.on{color:var(--ink)}
+#path span.now{border-color:var(--tint);box-shadow:0 0 18px color-mix(in srgb,var(--tint) 35%,transparent)}
+#path.one span:not(.now){display:none}
 #editor{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;background:#0b1029;border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.45)}
-#file{font:600 14px var(--mono);color:var(--dim);padding:8px 18px;border-bottom:1px solid var(--line);background:#121838}
-#lines{margin:0;padding:12px 0;font:16px/23px var(--mono);overflow:auto;flex:1;min-height:0}
-#lines.short{font-size:21px;line-height:34px}
-#lines div{display:flex;padding-right:16px;white-space:pre-wrap;animation:line .4s both}
-@keyframes line{from{opacity:0;transform:translateX(-12px)}}
-#lines b{flex:none;width:60px;padding-right:16px;text-align:right;color:#5f6b93;font-weight:400}
+#file{font:600 14px var(--mono);color:var(--dim);padding:8px 18px;border-bottom:1px solid var(--line);background:#121838;overflow-wrap:anywhere}
+#lines{margin:0;padding:12px 0;font-family:var(--mono);line-height:1.5;tab-size:4;overflow:hidden;min-height:0}
+#lines div{display:flex;padding-right:16px;white-space:pre-wrap}
+#lines b{flex:none;width:calc(var(--digits)*1ch + 34px);padding-right:16px;text-align:right;color:#8390bd;font-weight:400}
 #lines span{overflow-wrap:anywhere;min-width:0}
-#bullets{position:absolute;left:44px;right:44px;top:574px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
-#bullets span{padding:6px 16px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:16px;opacity:0;transform:translateY(12px);transition:opacity .45s,transform .5s cubic-bezier(.2,1.4,.4,1)}
-#bullets span.on{opacity:1;transform:none}
+#lines.dimmed div:not(.focus) span{color:#8b97bd}
+#lines .lit,.card-of pre .lit,.card-of td.lit{background:color-mix(in srgb,var(--tint) 17%,transparent);box-shadow:inset 4px 0 0 var(--tint)}
+/* painéis: um pedido, um terminal, uma tabela, uma imagem. Medidas em em: a letra encolhe até caber */
+#panel{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:26px}
+.card-of{max-width:100%;background:#0b1029;border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.45);overflow:hidden}
+.card-of header{display:flex;align-items:center;gap:10px;padding:11px 18px;background:#121838;border-bottom:1px solid var(--line);font:600 max(14px,.8em) var(--mono);color:var(--dim)}
+.card-of header span{min-width:0;overflow-wrap:anywhere}
+.card-of header b{padding:3px 10px;border-radius:7px;background:var(--tint);color:#071022;font:700 .9em var(--ui)}
+.card-of header b.bad{background:#ff8272}
+.card-of header i{width:11px;height:11px;border-radius:50%;background:#3a4775}
+.card-of pre{margin:0;padding:.7em 0;font-family:var(--mono);line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.card-of pre div{padding:0 1.1em}
+.card-of pre .out{color:#b4bfdd}
+.card-of pre .lit:not(.on){color:var(--ink)}
+.card-of table{border-collapse:collapse}
+.card-of td,.card-of th{padding:.6em 1.1em;text-align:left;overflow-wrap:anywhere}
+.card-of th{color:var(--dim);font:600 max(14px,.78em) var(--mono)}
+.card-of td{border-top:1px solid var(--line)}
+.card-of td.lit{box-shadow:inset 0 -3px 0 var(--tint)}
+.card-of.lit,#bullets .lit,#hero .lit{border-color:var(--tint)}
+.exchange{flex:1 1 0;max-width:570px}
+.hop{font-size:34px;color:var(--tint)}
+.card-of .path-of{color:var(--dim)}
+.path-of b{color:var(--ink);font-weight:500}
+.path-of.on,.path-of.on b{color:var(--tint);font-weight:700}
+.big{text-align:center}
+.big strong{display:block;font-size:150px;line-height:1.05;letter-spacing:-.03em;color:var(--tint)}
+.big span{display:inline-block;padding:0 .4em;color:var(--dim)}
+.shot{height:100%}
+.shot header{height:36px;white-space:nowrap}
+.shot img{display:block;margin:0 auto;height:calc(100% - 36px);max-width:1190px;object-fit:contain}
+/* imagem sem palavras-chave embaixo desce até perto da legenda */
+#code.tall{height:500px}
+#hero{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;text-align:center}
+#hero h3{margin:0;font-size:78px;line-height:1.2;letter-spacing:-.03em;overflow-wrap:anywhere;max-width:100%}
+#hero div{display:flex;flex-wrap:wrap;gap:18px;justify-content:center}
+#hero span{padding:.6em 1.1em;border-radius:18px;background:var(--panel);border:1px solid color-mix(in srgb,var(--tint) 45%,var(--line));max-width:100%;overflow-wrap:anywhere}
+#bullets{position:absolute;left:44px;right:44px;top:572px;display:flex;gap:10px;justify-content:center}
+#bullets span{padding:6px 16px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:18px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #caption{position:absolute;left:110px;right:110px;top:626px;height:74px;margin:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:27px;font-weight:550;line-height:1.35}
 #caption p{margin:0}
-#caption i{font-style:normal;opacity:.36;transition:opacity .15s,color .25s}
-#caption i.said{opacity:1}
+#caption i{font-style:normal;color:#8b97bd}
+#caption i.said{color:var(--ink)}
 #caption i.now{color:var(--tint)}
 #cover{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2vmin;padding:4%;background:radial-gradient(70% 70% at 50% 0,color-mix(in srgb,var(--tint) 34%,transparent),transparent),#0a0f22}
 #cover h1{margin:0;max-width:20em;font-size:clamp(20px,3.6vw,52px);line-height:1.15;letter-spacing:-.015em}
@@ -66,9 +94,10 @@ svg.view{overflow:visible}
 #start{font:700 clamp(16px,1.8vw,22px) var(--ui);padding:.7em 1.9em;border-radius:999px;border:0;background:var(--tint);color:#071022;cursor:pointer}
 button,select{font:600 13.5px var(--ui);color:var(--ink);background:transparent;border:0;border-radius:8px;cursor:pointer}
 :focus-visible{outline:3px solid var(--tint);outline-offset:2px}
-#tabs{display:flex;gap:4px;margin-bottom:10px}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
 #tabs button{padding:8px 18px;color:var(--dim)}
-#tabs button[aria-selected=true]{color:var(--ink);background:var(--panel);box-shadow:inset 0 -2px 0 var(--tint)}
+#modes{margin-left:auto;display:flex;gap:4px}
+#tabs button:is([aria-selected=true],[aria-pressed=true]){color:var(--ink);background:var(--panel);box-shadow:inset 0 -2px 0 var(--tint)}
 #frame{cursor:pointer}
 #flash{position:absolute;left:50%;top:50%;width:92px;height:92px;margin:-46px;border-radius:50%;background:rgba(5,8,20,.72);display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none}
 #flash.go{animation:flash .6s ease-out}
@@ -84,7 +113,8 @@ svg.i{width:22px;height:22px;fill:currentColor}
 #seek{position:absolute;inset:0;width:100%;margin:0;opacity:0;cursor:pointer}
 #track:focus-within{outline:2px solid var(--tint);border-radius:4px}
 #tip{position:absolute;bottom:24px;transform:translateX(-50%);padding:4px 10px;border-radius:6px;background:#050814;border:1px solid var(--line);font-size:12.5px;white-space:nowrap;pointer-events:none}
-#bar{display:flex;align-items:center;gap:4px}
+#bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+#bar button[aria-pressed=false]{color:var(--dim)}
 #bar button{min-width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;padding:0 8px}
 #bar button:hover,#bar select:hover{background:var(--panel)}
 #bar select{height:34px;padding:0 6px;max-width:190px}
@@ -127,15 +157,15 @@ dialog button{padding:9px 16px;border:1px solid var(--line)}
 #doc th{background:#161e3d}
 #doc code{font:.9em var(--mono);background:#161e3d;padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
 #doc a{color:var(--tint)}
-#doc svg{display:block;width:100%;max-height:420px;margin:12px 0}
-#doc .node .body{opacity:1;transform:none}
-#doc .edge{stroke-dashoffset:0;opacity:.9}
+#doc svg{display:block;width:100%;height:auto;max-height:720px;margin:12px 0;border:1px solid var(--line);border-radius:10px}
+#doc ul{margin:8px 0;padding-left:20px}
+__DIAGRAM_CSS__
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.packet{display:none}}
 @media print{
   @page{margin:14mm}
   body{background:#fff;color:#111}
   main{width:auto;min-width:0;padding:0}
-  #tabs,#player,#tools,#note{display:none!important}
+  #tabs,#player,#diagram,#tools,#note{display:none!important}
   #report{display:block!important;border:0;background:#fff}
   #doc{max-height:none;overflow:visible;padding:0;color:#111;font-size:11pt}
   #doc th,#doc code{background:#eef0f7}
@@ -143,22 +173,23 @@ dialog button{padding:9px 16px;border:1px solid var(--line)}
   #doc blockquote{background:#f3f4fa}
   #doc a{color:#111}
   #doc tr,#doc svg{break-inside:avoid}
-  #doc h2,#doc h3{break-after:avoid}
-  #doc svg{print-color-adjust:exact;-webkit-print-color-adjust:exact;background:#0d1329;border-radius:8px}
+  #doc h2,#doc h3,#doc thead{break-after:avoid}
+  #doc svg{print-color-adjust:exact;-webkit-print-color-adjust:exact;max-height:240mm}
 }
 </style>
 </head>
 <body>
 <main id="main" class="idle">
-  <div id="tabs" role="tablist" hidden><button role="tab" id="tab-video" aria-selected="true">Vídeo</button><button role="tab" id="tab-report" aria-selected="false">Relatório</button></div>
+  <div id="tabs" role="tablist" hidden><button role="tab" id="tab-video" aria-selected="true">Vídeo</button><button role="tab" id="tab-diagram" aria-selected="false">Diagrama</button><button role="tab" id="tab-report" aria-selected="false">Relatório</button><span id="modes" hidden></span></div>
   <div id="player">
   <div id="frame">
     <div id="stage">
       <div id="grid"></div>
       <div id="chapter"></div>
       <h2 id="heading"></h2>
-      <svg id="map" class="view" viewBox="0 0 1192 444" aria-hidden="true"><g id="edges"></g><g id="arrows"></g><g id="nodes"></g><g id="labels"></g></svg>
-      <div id="code" class="view away"><div id="path"></div><div id="editor"><div id="file"></div><pre id="lines"></pre></div></div>
+      <svg id="map" class="view" viewBox="0 0 1192 444" aria-hidden="true"><g id="arrows"></g><g id="nodes"></g><g id="labels"></g></svg>
+      <div id="code" class="view away"><div id="path"></div><div id="editor"><div id="file"></div><pre id="lines"></pre></div><div id="panel" hidden></div></div>
+      <div id="hero" class="view away"><h3></h3><div></div></div>
       <div id="bullets"></div>
       <div id="caption"><p></p></div>
     </div>
@@ -182,11 +213,36 @@ dialog button{padding:9px 16px;border:1px solid var(--line)}
       <select id="speed" aria-label="Velocidade">
         <option value="0.75">0,75x</option><option value="1" selected>1x</option><option value="1.25">1,25x</option><option value="1.5">1,5x</option><option value="1.75">1,75x</option><option value="2">2x</option>
       </select>
+      <button id="effects" aria-label="Efeitos sonoros" aria-pressed="true" title="Efeitos sonoros"></button>
       <button id="save" aria-label="Baixar vídeo" title="Baixar vídeo"></button>
       <button id="full" aria-label="Tela cheia" title="Tela cheia (F)"></button>
     </div>
   </div>
   </div>
+  <section id="diagram" aria-label="Diagrama da arquitetura" hidden>
+    <div id="dbar">
+      <select id="flow" aria-label="O que mostrar no diagrama"></select>
+      <button id="theme">Fundo claro</button>
+      <button id="copy">Copiar imagem</button>
+      <button id="more" popovertarget="menu">Levar para…</button>
+      <button id="png" class="main">Baixar PNG</button>
+    </div>
+    <div id="menu" popover>
+      <button id="drawio">Abrir no draw.io<small>Abre com o diagrama pronto para editar</small></button>
+      <button id="excalidraw">Abrir no Excalidraw<small>Copia o diagrama; lá, cole com Ctrl+V</small></button>
+      <button id="mermaid">Copiar Mermaid<small>Para README, Notion e GitHub</small></button>
+      <button id="svg">Baixar SVG</button>
+      <button id="drawiofile">Baixar arquivo .drawio</button>
+      <button id="excalidrawfile">Baixar arquivo .excalidraw</button>
+    </div>
+    <div id="dbody">
+      <div id="canvas">
+        <div id="legend"></div>
+        <div id="zoom"><button id="farther" aria-label="Afastar">−</button><button id="whole" aria-label="Ver tudo" title="Ver tudo">⤢</button><button id="closer" aria-label="Aproximar">+</button></div>
+      </div>
+      <aside id="details" hidden></aside>
+    </div>
+  </section>
   <div id="report" hidden>
     <div id="tools"><button id="pdf" title="Na janela de impressão, escolha Salvar como PDF">Baixar PDF</button><button id="md">Baixar .md</button></div>
     <article id="doc"></article>
@@ -197,7 +253,7 @@ dialog button{padding:9px 16px;border:1px solid var(--line)}
     <p id="about"></p>
     <p>Na janela do navegador, escolha <strong>esta aba</strong>. Deixe a aba visível até o fim. Esc cancela.</p>
     <label><input type="checkbox" id="mic"> Gravar minha voz pelo microfone, lendo a legenda</label>
-    <p>As vozes da lista não entram no arquivo.</p>
+    <p>Os efeitos sonoros entram no arquivo; as vozes da lista, não.</p>
     <div><button id="cancel">Cancelar</button><button id="record">Gravar</button></div>
   </dialog>
 </main>
@@ -217,7 +273,7 @@ const KINDS = {
   job: ["tarefa", "#ffd36b", "M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"],
   external: ["externo", "#5fe0b0", "M14 4h6v6M20 4l-9 9M19 14v6H4V5h6"],
 };
-const TINTS = {overview: "#6ea8ff", flow: "#4fd8b0", data: "#b99bff", risk: "#ff8272", change: "#ffc861"};
+const TINTS = {project: "#8fb4ff", overview: "#6ea8ff", flow: "#4fd8b0", decision: "#ffc861", data: "#b99bff", risk: "#ff8272", change: "#ffc861"};
 
 // texto do repositório só entra por textContent
 function el(tag, text, parent) {
@@ -232,14 +288,58 @@ function svg(tag, attrs, parent) {
   if (parent) parent.append(node);
   return node;
 }
+__DIAGRAM_JS__
+
+// versões antigas traziam um vídeo só, na raiz
+const videos = board.videos ?? (board.chapters ? [board] : []);
+const wanted = () => videos.find(v => `#video-${v.mode}` === location.hash) ?? videos[0];
+const video = wanted() ?? {title: board.name, duration: 0, chapters: []};
+
 const clamp01 = v => Math.max(0, Math.min(1, v));
 
-const scenes = board.chapters.flatMap((chapter, c) => chapter.scenes.map(scene => ({...scene, c})));
+const scenes = video.chapters.flatMap((chapter, c) => chapter.scenes.map(scene => ({
+  ...scene, c,
+  // a imagem que não veio com a página dá lugar às palavras-chave
+  panel: scene.panel?.type === "picture" && !board.pictures?.[scene.panel.id] ? null : scene.panel,
+})));
 const parts = new Map(board.components.map(c => [c.id, c]));
+/* ---------- efeitos sonoros: criados na hora, sem arquivo ---------- */
+const effects = {on: true, context: null, out: null};
+function tone(frequency, delay, length, volume, slide = 1) {
+  const {context} = effects, at = context.currentTime + delay, wave = context.createOscillator(), gain = context.createGain();
+  wave.frequency.setValueAtTime(frequency, at);
+  wave.frequency.exponentialRampToValueAtTime(frequency * slide, at + length);
+  gain.gain.setValueAtTime(.0001, at);
+  gain.gain.exponentialRampToValueAtTime(volume, at + .012);
+  gain.gain.exponentialRampToValueAtTime(.0001, at + length);
+  wave.connect(gain).connect(effects.out);
+  wave.start(at);
+  wave.stop(at + length + .02);
+}
+const SOUNDS = {
+  piece: () => tone(520, 0, .13, .2, 1.35),
+  arrow: () => tone(300, 0, .42, .17, 2.6),
+  chapter: () => { tone(392, 0, .5, .15); tone(587, .12, .7, .13); },
+};
+function readyEffects() {
+  if (effects.context || !window.AudioContext) return effects.context?.resume();
+  effects.context = new AudioContext();
+  effects.out = effects.context.createGain();
+  effects.out.connect(effects.context.destination);
+}
+// toca o que aconteceu entre dois instantes; várias peças juntas soam uma vez
+function playEffects(from, to) {
+  if (!effects.on || !effects.context) return;
+  const scene = scenes[sceneAt(to)], inside = at => scene.start + at > from && scene.start + at <= to;
+  if (scene.start > from && scenes[sceneAt(from)].c !== scene.c) SOUNDS.chapter();
+  else if (scene.staged && scene.arrowAt.some(inside)) SOUNDS.arrow();
+  else if (scene.staged ? [...scene.nodeAt.values()].some(inside) : scene.hero && scene.bulletAt.some(inside)) SOUNDS.piece();
+}
 
 /* ---------- quando cada coisa acontece: tudo sai do mesmo relógio da legenda ---------- */
 const plain = text => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const GENERIC = new Set(["servidor", "banco", "dados", "das", "dos", "del", "app"]);
+const COMMON = new Set(["para", "pela", "pelo", "como", "mais", "quando", "sobre", "antes", "depois", "essa", "esse", "esta", "este", "cada", "onde"]);
 const ALIASES = {database: ["banco"], screen: ["tela"]};
 
 // segundo da cena em que a fala cita um dos termos
@@ -248,280 +348,499 @@ function said(scene, terms) {
   const index = words.findIndex(word => word.split(" ").some(piece => terms.includes(piece)));
   return index < 0 ? null : scene.duration * index / words.length;
 }
-const termsOf = part => [...plain(part.name).split(" ").filter(t => t.length > 2 && !GENERIC.has(t)), ...(ALIASES[part.kind] ?? [])];
+const termsIn = text => plain(text).split(" ").filter(t => t.length > 3 ? !COMMON.has(t) : /^\d\d+$/.test(t));
+// a fala pode citar a peça pelo nome, pelo grupo ou pelo tipo
+function saidPart(scene, part) {
+  const name = plain(part.name).split(" ").filter(t => t.length > 2 && !GENERIC.has(t));
+  const times = [name, [...termsIn(part.group ?? "").filter(t => !GENERIC.has(t)), ...(ALIASES[part.kind] ?? [])]].map(terms => said(scene, terms)).filter(t => t !== null);
+  return times.length ? Math.min(...times) : null;
+}
 
-const seen = new Set();
-for (const scene of scenes) {
+// sem citação, o que entra na cena é repartido até aqui: 70% dela, ou mais se o resto ficaria parado
+const spread = scene => Math.max(scene.duration * .7, scene.duration - 4.6);
+// quando cada item entra, na ordem escrita: ao ser citado; sem citação, repartidos
+function cues(scene, texts, lead) {
+  const end = spread(scene), cited = texts.map(text => said(scene, termsIn(text)));
+  let before = .6;
+  return texts.map((_, i) => {
+    const next = cited[i + 1], turn = before + (end - before) / (texts.length - i);
+    let at = cited[i] > before ? cited[i] : next > before + .9 ? Math.min(turn, next - .45) : turn;
+    at = Math.min(Math.max(at, before + .4), before + 4, Math.max(before + .05, scene.duration - 1.2));
+    // com a tela ainda vazia, o primeiro não espera a fala
+    return before = !i && lead ? .3 : at;
+  });
+}
+
+// o servidor traz em cues a hora de cada item: [posição, segundo], com repetição quando a fala volta a ele.
+// páginas antigas não trazem, e só nelas a hora é adivinhada pelas palavras
+const firstAt = (list, count) => Array.from({length: count}, (_, i) => list.find(([item]) => item === i)?.[1] ?? 0);
+// cada item fica aceso até a marca seguinte; marcas juntas acendem juntas
+const lightsOf = (list, groups) => list.map(([i, at]) => ({nodes: groups[i], at, until: list.find(([, next]) => next > at)?.[1] ?? Infinity}));
+
+scenes.forEach((scene, index) => {
   scene.words = scene.narration.split(/\s+/).filter(Boolean);
-  const mentioned = new Map();
-  for (const id of new Set([...scene.highlight, ...scene.arrows.flatMap(a => [a.source, a.target])])) {
-    mentioned.set(id, parts.has(id) ? said(scene, termsOf(parts.get(id))) : null);
-  }
+  // seta para a própria peça ou para uma que não existe não tem como ser desenhada
+  scene.arrows = scene.arrows.filter(a => parts.has(a.source) && parts.has(a.target) && a.source !== a.target);
+  scene.ids = [...new Set([...scene.arrows.flatMap(a => [a.source, a.target]), ...scene.highlight])].filter(id => parts.has(id));
+  const mentioned = new Map(scene.ids.map(id => [id, scene.cues ? null : saidPart(scene, parts.get(id))]));
   // a seta sai quando a fala chega na ponta dela; sem citação, divide a cena
-  let previous = -.8;
-  scene.arrowAt = scene.arrows.map((arrow, i) => {
+  let previous = -.6;
+  scene.arrowAt = scene.cues ? firstAt(scene.cues.screen, scene.arrows.length) : scene.arrows.map((arrow, i) => {
     const ends = [mentioned.get(arrow.source), mentioned.get(arrow.target)].filter(t => t !== null);
     // citada só no fim da fala, a seta não pode deixar a tela parada até lá
     const latest = scene.duration * (i + 1) / (scene.arrows.length + 1) + 1;
     const wanted = Math.min(ends.length ? Math.max(...ends) : latest - 1.5, latest);
-    previous = Math.min(Math.max(wanted, previous + .9, .3), Math.max(.3, scene.duration - 1.5));
+    previous = Math.min(Math.max(wanted, previous + 1.2), Math.max(.6, scene.duration - 1.5));
     return previous;
   });
+  scene.turns = scene.cues?.screen ?? scene.arrowAt.map((at, i) => [i, at]);
+  // sem peça, código nem painel, as palavras-chave tomam a tela
+  scene.staged = !scene.code && !scene.panel && scene.ids.length > 0;
+  scene.hero = !scene.code && !scene.panel && !scene.staged;
   scene.nodeAt = new Map();
   let waiting = 0;
   for (const [id, time] of mentioned) {
-    const touching = scene.arrowAt.filter((_, i) => scene.arrows[i].source === id || scene.arrows[i].target === id);
-    let at = Math.min(time ?? Infinity, scene.duration * .6);
-    if (time === null) at = (touching.length ? Math.min(...touching) - .5 : .3 + .45 * waiting++);
-    if (touching.length) at = Math.min(at, Math.min(...touching) - .25);
-    scene.nodeAt.set(id, Math.max(0, at));
+    // quem não é citada entra com a seta dela: a origem antes, o destino na chegada
+    const touching = scene.arrows.map((a, i) => a.source === id ? scene.arrowAt[i] - .3 : a.target === id ? scene.arrowAt[i] + .3 : Infinity);
+    const limit = Math.min(scene.cues ? Infinity : scene.duration * .6, ...touching);
+    scene.nodeAt.set(id, Math.max(.2, Math.min(time ?? (touching.length ? limit : .3 + .7 * waiting++), limit)));
   }
-  scene.before = new Set(seen);
-  // com o palco vazio, a primeira peça entra logo: ninguém espera olhando para nada
-  if (!seen.size && scene.nodeAt.size) {
-    const [first] = [...scene.nodeAt].sort((a, b) => a[1] - b[1])[0];
-    scene.nodeAt.set(first, .4);
+  // a peça que já estava na tela continua nela
+  const last = scenes[index - 1], kept = last?.staged ? scene.ids.filter(id => last.ids.includes(id)) : [];
+  for (const id of kept) scene.nodeAt.set(id, -1);
+  // com o palco vazio, a peça que começa a história entra logo: ninguém espera olhando para nada
+  if (scene.staged && !kept.length) {
+    const first = scene.arrows.length ? scene.ids[0] : scene.ids.reduce((a, b) => scene.nodeAt.get(b) < scene.nodeAt.get(a) ? b : a);
+    scene.nodeAt.set(first, .2);
   }
-  for (const id of mentioned.keys()) seen.add(id);
-  scene.bulletAt = scene.bullets.map((text, i) =>
-    said(scene, plain(text).split(" ").filter(t => t.length > 3)) ?? scene.duration * (.25 + .5 * i / scene.bullets.length));
-}
+  scene.bulletAt = scene.cues ? firstAt(scene.cues.bullets, scene.bullets.length) : cues(scene, scene.bullets, scene.hero);
+  if (scene.hero && scene.bulletAt.length) scene.bulletAt[0] = .3;
+});
 
-/* ---------- diagrama ---------- */
-const W = 228, H = 80, GAPX = 176, GAPY = 52;
+/* ---------- palco: só as peças da cena, grandes, na ordem da história ---------- */
+const W = 240, H = 92, STAGE_W = 1192, STAGE_H = 444;
 
-// colunas pela distância percorrida nas ligações; ciclos são ignorados
-function layout() {
-  const out = new Map(board.components.map(c => [c.id, []]));
-  for (const c of board.connections) out.get(c.source)?.push(c.target);
-  const state = new Map(), forward = [], order = [];
-  const visit = id => {
-    state.set(id, 1);
-    for (const next of out.get(id)) {
-      if (state.get(next) === 1 || !out.has(next)) continue;
-      forward.push([id, next]);
-      if (!state.has(next)) visit(next);
-    }
-    state.set(id, 2);
-    order.unshift(id);
-  };
-  const targets = new Set(board.connections.map(c => c.target));
-  const roots = [...out.keys()].sort((a, b) => targets.has(a) - targets.has(b));
-  for (const id of roots) if (!state.has(id)) visit(id);
-  const rank = new Map(order.map(id => [id, 0]));
-  for (const id of order)
-    for (const [from, to] of forward)
-      if (from === id) rank.set(to, Math.max(rank.get(to), rank.get(from) + 1));
-
-  const columns = [];
-  for (const c of board.components) (columns[rank.get(c.id)] ??= []).push(c);
-  const boxes = new Map();
-  columns.filter(Boolean).forEach((column, i) => column.forEach((c, j) =>
-    boxes.set(c.id, {x: i * (W + GAPX), y: (j - (column.length - 1) / 2) * (H + GAPY), c})));
-  return boxes;
-}
-const boxes = layout();
-
-// curva entre as bordas; prefere a que não passa por cima de outra peça, e nth separa ida de volta
-function curve(from, to, nth = 0) {
-  const a = boxes.get(from), b = boxes.get(to);
-  const same = Math.abs(a.x - b.x) < 1;
-  const shape = offset => {
-    if (same) {
-      const side = a.x > 0 ? -1 : 1;
-      const start = {x: a.x + side * W / 2, y: a.y}, end = {x: b.x + side * W / 2, y: b.y};
-      return {start, end, control: {x: start.x + side * (90 + Math.abs(offset)), y: (a.y + b.y) / 2}};
-    }
-    const dir = b.x > a.x ? 1 : -1;
-    const start = {x: a.x + dir * W / 2, y: a.y}, end = {x: b.x - dir * (W / 2 + 4), y: b.y};
-    return {start, end, control: {x: (start.x + end.x) / 2, y: (a.y + b.y) / 2 + offset}};
-  };
-  const at = ({start, control, end}, t) => ({
-    x: (1 - t) ** 2 * start.x + 2 * t * (1 - t) * control.x + t * t * end.x,
-    y: (1 - t) ** 2 * start.y + 2 * t * (1 - t) * control.y + t * t * end.y,
-  });
-  const clear = candidate => [...boxes].every(([id, box]) =>
-    id === from || id === to || Array.from({length: 39}, (_, i) => at(candidate, (i + 1) / 40))
-      .every(p => Math.abs(p.x - box.x) > W / 2 + 8 || Math.abs(p.y - box.y) > H / 2 + 8));
-  const offsets = [0, -150, 150, -270, 270, -390, 390];
-  const free = offsets.filter(offset => clear(shape(offset)));
-  const chosen = shape(free[nth] ?? offsets[nth] ?? 0);
-  const {start, control, end} = chosen;
-  return {d: `M${start.x} ${start.y}Q${control.x} ${control.y} ${end.x} ${end.y}`, middle: at(chosen, .5)};
-}
-
-const edges = board.connections
-  .filter(c => boxes.has(c.source) && boxes.has(c.target) && c.source !== c.target)
-  .map(c => ({c, node: svg("path", {class: "edge", pathLength: 1, d: curve(c.source, c.target).d}, $("edges"))}));
-
-function wrap(text, max) {
-  const lines = [""];
+// quebra em linhas pela largura medida; palavra que não cabe é partida
+function wrap(text, max, size, weight, most = 9) {
+  const lines = [""], width = line => Diagram.textWidth(line, size, weight);
   for (const word of text.split(" ")) {
-    const last = lines[lines.length - 1];
-    if (last && (last + " " + word).length > max && lines.length < 2) lines.push(word);
-    else lines[lines.length - 1] = last ? last + " " + word : word;
+    if (lines.at(-1) && width(`${lines.at(-1)} ${word}`) > max) lines.push("");
+    lines[lines.length - 1] += (lines.at(-1) && " ") + word;
+    while (width(lines.at(-1)) > max) {
+      const chars = [...lines.at(-1)], rest = [];
+      while (chars.length > 1 && width(chars.join("")) > max) rest.unshift(chars.pop());
+      if (!rest.length) break;
+      lines.splice(-1, 1, chars.join(""), rest.join(""));
+    }
   }
-  return lines.map(line => line.length > max + 2 ? line.slice(0, max) + "…" : line);
+  return lines.length > most ? [...lines.slice(0, most - 1), Diagram.clip(lines.slice(most - 1).join(" "), size, weight, max)] : lines;
 }
 
-const nodes = new Map();
-for (const [id, box] of boxes) {
-  const [label, color, icon] = KINDS[box.c.kind] ?? KINDS.service;
-  const g = svg("g", {class: "node", transform: `translate(${box.x} ${box.y})`, style: `--kind:${color}`}, $("nodes"));
-  const body = svg("g", {class: "body"}, g);
-  svg("rect", {x: -W / 2, y: -H / 2, width: W, height: H, rx: 16}, body);
-  svg("circle", {cx: -W / 2 + 34, cy: 0, r: 22}, body);
-  svg("path", {class: "icon", d: icon, transform: `translate(${-W / 2 + 22} -12)`}, body);
-  const lines = wrap(box.c.name, 15);
-  const top = lines.length > 1 ? -15 : -3;
-  lines.forEach((line, i) => svg("text", {x: -W / 2 + 66, y: top + i * 20}, body).textContent = line);
-  svg("text", {class: "kind", x: -W / 2 + 66, y: top + lines.length * 20 + 1}, body).textContent = label;
-  nodes.set(id, g);
+// lugares possíveis para n peças: até 3 colunas, centradas ou alinhadas pelo topo
+function grids(n) {
+  const tallest = Math.max(3, Math.ceil(n / 3)), out = [];
+  const fill = (counts, left) => {
+    if (!left) out.push(counts);
+    else if (counts.length < 3) for (let c = Math.min(tallest, left); c; c--) fill([...counts, c], left - c);
+  };
+  fill([], n);
+  return out.flatMap(counts => [false, true].map(level => {
+    const cols = counts.length, rows = Math.max(...counts);
+    const k = Math.min([1.6, 1.4, 1.12][cols - 1], (STAGE_H - (rows - 1) * (rows > 3 ? 28 : 64)) / rows / H);
+    const w = W * k, h = H * k;
+    const stepX = w + (cols > 1 ? Math.min(380, (STAGE_W - cols * w) / (cols - 1)) : 0);
+    const stepY = h + (rows > 1 ? Math.min(120, (STAGE_H - rows * h) / (rows - 1)) : 0);
+    const spots = counts.flatMap((count, col) => Array.from({length: count}, (_, j) => {
+      const row = j - ((level ? rows : count) - 1) / 2;
+      return {col, row, x: STAGE_W / 2 + (col - (cols - 1) / 2) * stepX, y: STAGE_H / 2 + row * stepY, w, h};
+    }));
+    return {k, spots, uneven: rows - Math.min(...counts) + rows * .3};
+  }));
+}
+
+const overlap = (a, b, space = 0) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + space && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + space;
+const pointAt = (l, t) => ({x: l.x1 + (l.x2 - l.x1) * t, y: l.y1 + (l.y2 - l.y1) * t});
+// o trecho da reta que cai na faixa da caixa, na horizontal e na vertical, precisa existir ao mesmo tempo
+function crosses(l, box, space) {
+  let from = 0, to = 1;
+  for (const [start, step, middle, half] of [[l.x1, l.x2 - l.x1, box.x, box.w / 2 + space], [l.y1, l.y2 - l.y1, box.y, box.h / 2 + space]]) {
+    if (!step) { if (Math.abs(start - middle) >= half) return false; continue; }
+    const a = (middle - half - start) / step, b = (middle + half - start) / step;
+    from = Math.max(from, Math.min(a, b));
+    to = Math.min(to, Math.max(a, b));
+  }
+  return from < to;
+}
+// reta entre as bordas que se olham; shift separa várias setas do mesmo par
+function lineOf(a, b, shift = 0) {
+  if (a.col === b.col) {
+    const down = Math.sign(b.y - a.y);
+    return {x1: a.x + shift, y1: a.y + down * a.h / 2, x2: b.x + shift, y2: b.y - down * (b.h / 2 + 7)};
+  }
+  const right = Math.sign(b.x - a.x);
+  return {x1: a.x + right * a.w / 2, y1: a.y + shift, x2: b.x - right * (b.w / 2 + 7), y2: b.y + shift};
+}
+function meet(p, q) {
+  const side = (l, x, y) => Math.sign((l.x2 - l.x1) * (y - l.y1) - (l.y2 - l.y1) * (x - l.x1));
+  return side(p, q.x1, q.y1) * side(p, q.x2, q.y2) < 0 && side(q, p.x1, p.y1) * side(q, p.x2, p.y2) < 0;
+}
+
+// quanto a posição atrapalha a leitura: ideal é seguir para a direita ou para baixo, sem cruzar nada
+function strain(at, arrows) {
+  let sum = 0;
+  const lines = arrows.map(([from, to], i) => {
+    const a = at[from], b = at[to], over = b.col - a.col, down = b.row - a.row, line = lineOf(a, b);
+    sum += over ? (over > 0 ? 0 : 2.4 - i / 10) + (Math.abs(over) - 1) * 1.5 + down * down * .8 : Math.abs(down) + (down > 0 ? 0 : 1.2);
+    for (const box of at) if (box !== a && box !== b && crosses(line, box, 8)) sum += 50;
+    return line;
+  });
+  lines.forEach((p, i) => lines.slice(0, i).forEach(q => { if (meet(p, q)) sum += 6; }));
+  // quem aparece antes na história fica antes na leitura
+  at.forEach((b, i) => at.slice(0, i).forEach(a => { if (a.row > b.row || (a.row === b.row && a.col > b.col)) sum += .12; }));
+  return sum;
+}
+
+// põe cada rótulo junto da sua linha, onde não cobre peça, outra seta nem outro rótulo
+function tagsOf(scene, lines, at) {
+  const tags = [];
+  let penalty = 0;
+  lines.forEach((line, i) => {
+    const dx = line.x2 - line.x1, dy = line.y2 - line.y1, long = Math.hypot(dx, dy);
+    const text = wrap(scene.arrows[i].label, dx ? Math.abs(dx) - 24 : 250, 17, 600);
+    const w = Math.max(...text.map(row => Diagram.textWidth(row, 17, 600))) + 22, h = text.length * 21 + 8;
+    // para o lado da linha: em cima dela, se for deitada; à direita, se for em pé
+    const nx = Math.abs(dy) / long, ny = dx * dy > 0 ? -Math.abs(dx) / long : Math.abs(dx) / long * (dy ? 1 : -1);
+    const away = Math.abs(nx) * w / 2 + Math.abs(ny) * h / 2 + 8;
+    let best = null;
+    for (const t of [.5, .42, .58, .34, .66, .26, .74]) for (const side of [1, -1, 0]) {
+      const p = pointAt(line, t), tag = {x: p.x + nx * away * side, y: p.y + ny * away * side, w, h, text};
+      let cost = Math.abs(t - .5) * 2 + (side ? (side < 0 ? .4 : .3) + Math.min(nx, Math.abs(ny)) / 2 : 1.6 * Math.min(w / Math.abs(dx || .1), h / Math.abs(dy || .1)));
+      if (tag.x < w / 2 || tag.x > STAGE_W - w / 2 || tag.y < h / 2 || tag.y > STAGE_H - h / 2) cost += 40;
+      for (const box of at) if (overlap(tag, box, 3)) cost += 30;
+      for (const other of tags) if (overlap(tag, other, 5)) cost += 30;
+      lines.forEach((other, j) => { if (j !== i) cost += crosses(other, tag, 3) ? 4 : crosses(other, tag, 22) ? .5 : 0; });
+      if (!best || cost < best.cost) best = {...tag, cost};
+    }
+    tags.push(best);
+    penalty += best.cost;
+  });
+  return {tags, penalty};
+}
+
+// troca peças de lugar enquanto melhora, em cada grade possível, e fica com a melhor
+function compose(scene) {
+  const arrows = scene.arrows.map(a => [scene.ids.indexOf(a.source), scene.ids.indexOf(a.target)]);
+  const pairs = arrows.map(pair => pair.toSorted().join());
+  let best = null;
+  for (const {k, spots, uneven} of grids(scene.ids.length)) {
+    const at = [...spots];
+    let lowest = strain(at, arrows);
+    for (let better = true; better;) {
+      better = false;
+      for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++) {
+        [at[i], at[j]] = [at[j], at[i]];
+        const value = strain(at, arrows);
+        if (value < lowest - .001) { lowest = value; better = true; } else [at[i], at[j]] = [at[j], at[i]];
+      }
+    }
+    const lines = arrows.map(([from, to], i) => {
+      const same = pairs.flatMap((pair, j) => pair === pairs[i] ? [j] : []);
+      const room = (at[from].col === at[to].col ? at[from].w : at[from].h) - 40;
+      return lineOf(at[from], at[to], (same.indexOf(i) - (same.length - 1) / 2) * Math.min(38, room / Math.max(1, same.length - 1)));
+    });
+    const {tags, penalty} = tagsOf(scene, lines, at), cost = lowest + uneven + penalty;
+    if (!best || cost < best.cost) best = {cost, k, lines, tags, at: new Map(scene.ids.map((id, i) => [id, at[i]]))};
+  }
+  return best;
+}
+for (const scene of scenes) if (scene.staged) scene.plan = compose(scene);
+
+function card(id) {
+  const part = parts.get(id), [kind, color, icon] = KINDS[part.kind] ?? KINDS.service;
+  const g = svg("g", {class: "node", style: `--kind:${color}`}, $("nodes"));
+  svg("rect", {x: -W / 2, y: -H / 2, width: W, height: H, rx: 15}, g);
+  svg("circle", {cx: -W / 2 + 33, cy: 0, r: 22}, g);
+  svg("path", {class: "icon", d: icon, transform: `translate(${-W / 2 + 21} -12)`}, g);
+  const name = wrap(part.name, W - 78, 19.5, 650, 3), under = wrap(part.group || kind, W - 78, 14, 500, name.length > 2 ? 1 : 2);
+  let y = -(name.length * 22 + under.length * 17) / 2 - 1;
+  for (const line of name) svg("text", {x: -W / 2 + 65, y: (y += 22) - 5}, g).textContent = line;
+  for (const line of under) svg("text", {class: "group", x: -W / 2 + 65, y: (y += 17) - 2}, g).textContent = line;
+  return g;
 }
 
 /* ---------- reprodução ---------- */
 let time = 0, playing = false, speed = 1, last = null, current = -1, caption = -1;
-let arrows = [], trail = [], words = [], camera = null;
+let cards = [], arrows = [], entries = [], lights = [], trail = [], words = [];
+
+const ease = t => 1 - (1 - t) ** 3;
+// toda entrada é calculada do relógio: pausar congela, pular mostra o estado certo e a gravação sai igual
+const shown = (seconds, length = .45) => calm ? +(seconds >= 0) : ease(clamp01(seconds / length));
+function enter(node, seconds) {
+  const p = shown(seconds);
+  node.style.opacity = p;
+  node.style.transform = p < 1 ? `translateY(${14 * (1 - p)}px)` : "";
+}
+// diminui a letra até caber
+function shrink(node, from, least, fits) {
+  for (let size = from; ; size--) {
+    node.style.fontSize = `${size}px`;
+    if (size <= least || fits(size)) return;
+  }
+}
 
 function show(index) {
   current = index;
   caption = -1;
-  const scene = scenes[index];
-  const chapter = board.chapters[scene.c];
-  $("main").style.setProperty("--tint", TINTS[chapter.topic] ?? TINTS.overview);
-  $("chapter").textContent = `${scene.c + 1} · ${chapter.title}`;
+  const scene = scenes[index], {code, panel, hero, staged} = scene;
+  $("chapter").textContent = `${scene.c + 1} · ${video.chapters[scene.c].title}`;
   $("heading").textContent = scene.title;
-  for (const node of [$("heading"), $("chapter")]) {
-    node.classList.remove("enter");
-    void node.offsetWidth; // reinicia a animação
-    node.classList.add("enter");
-  }
-  $("bullets").replaceChildren(...scene.bullets.map(text => el("span", text)));
-
-  const code = scene.code;
-  $("code").classList.toggle("away", !code);
-  $("map").classList.toggle("away", !!code);
-  $("arrows").replaceChildren();
-  $("labels").replaceChildren();
+  shrink($("heading"), 34, 22, size => $("heading").offsetHeight < size * 2);
+  $("hero").classList.toggle("away", !hero);
+  $("code").classList.toggle("away", !code && !panel);
+  $("code").classList.toggle("tall", panel?.type === "picture" && !scene.bullets.length);
+  $("map").classList.toggle("away", !staged);
+  $("editor").hidden = !code;
+  $("panel").hidden = !panel;
+  for (const id of ["arrows", "labels", "nodes", "bullets", "path", "panel", "lines"]) $(id).replaceChildren();
+  cards = [];
   arrows = [];
   trail = [];
+  lights = [];
+  const box = hero ? $("hero").querySelector("div") : $("bullets");
+  box.replaceChildren(...scene.bullets.map(text => el("span", text)));
+  entries = [...box.children].map((node, i) => ({node, at: scene.bulletAt[i]}));
 
-  if (code) {
-    $("path").replaceChildren();
-    $("file").textContent = code.path;
-    $("lines").classList.toggle("short", code.lines.length <= 8 && code.lines.every(text => text.length <= 88));
-    $("lines").replaceChildren(...code.lines.map((text, i) => {
-      const row = el("div");
-      row.style.animationDelay = `${.15 + i * .05}s`;
-      el("b", code.start_line + i, row);
-      el("span", text || " ", row);
-      return row;
-    }));
-    // com código na tela, o caminho vira uma trilha em texto
+  if (hero) {
+    const name = $("hero").querySelector("h3");
+    name.hidden = index > 0 && scene.bullets.length > 0;
+    name.textContent = board.name;
+    entries.push({node: name, at: .1});
+    shrink(box, 27, 16, () => $("hero").scrollHeight <= $("hero").clientHeight);
+  } else if (staged) {
+    showStage(scene, index && scenes[index - 1].staged ? scenes[index - 1].plan : null);
+  } else {
+    // com código ou painel na tela, o caminho vira uma trilha em texto; com marcas, ela só diz onde a cena está
     const steps = scene.arrows.length
-      ? scene.arrows.map((a, i) => ({text: `${parts.get(a.source)?.name} → ${parts.get(a.target)?.name}: ${a.label}`, at: scene.arrowAt[i]}))
-      : scene.highlight.map(id => ({text: parts.get(id)?.name, at: scene.nodeAt.get(id)}));
+      ? scene.arrows.map((a, i) => ({text: `${parts.get(a.source).name} → ${parts.get(a.target).name}: ${a.label}`, at: scene.arrowAt[i]}))
+      : scene.ids.map(id => ({text: parts.get(id).name, at: scene.cues ? 0 : scene.nodeAt.get(id)}));
     trail = steps.map(step => ({node: el("span", step.text, $("path")), at: step.at}));
-    return;
+    // não coube numa linha: mostra só o passo atual
+    $("path").classList.remove("one");
+    $("path").classList.toggle("one", !scene.cues && $("path").offsetHeight > 44);
+    trail[0]?.node.classList.add("on", "now");
+    if (panel) showPanel(scene);
+    else showCode(scene);
   }
+  if (scene.cues) lights.push(...lightsOf(scene.cues.bullets, [...box.children].map(node => [node])));
+}
 
-  const pairs = new Map();
-  scene.arrows.forEach((a, i) => {
-    if (!boxes.has(a.source) || !boxes.has(a.target) || a.source === a.target) return;
-    const key = [a.source, a.target].sort().join("|");
-    const count = pairs.get(key) ?? 0;
-    pairs.set(key, count + 1);
-    const shape = curve(a.source, a.target, count);
-    const g = svg("g", {}, $("arrows"));
-    const wire = svg("path", {class: "wire", pathLength: 1, d: shape.d}, g);
-    const head = svg("path", {class: "head", d: "M-11 -7L2 0L-11 7z"}, g);
-    const packets = [0, 1].map(() => svg("circle", {class: "packet", r: 4.5}, g));
-    const tag = svg("g", {class: "label"}, $("labels"));
-    const back = svg("rect", {rx: 13, height: 27, y: -13.5}, tag);
-    const text = svg("text", {y: 5}, tag);
-    text.textContent = a.label;
-    const width = a.label.length * 8.6 + 22;
-    back.setAttribute("width", width);
-    back.setAttribute("x", -width / 2);
-    tag.setAttribute("transform", `translate(${shape.middle.x} ${shape.middle.y})`);
-    const length = wire.getTotalLength();
-    const tip = wire.getPointAtLength(length), before = wire.getPointAtLength(length - 6);
-    const angle = Math.atan2(tip.y - before.y, tip.x - before.x) * 180 / Math.PI;
-    head.setAttribute("transform", `translate(${tip.x} ${tip.y}) rotate(${angle})`);
-    arrows.push({g, tag, wire, head, packets, length, at: scene.arrowAt[i], middle: shape.middle});
+function showStage(scene, before) {
+  const {plan} = scene;
+  // as que saem de cena ficam só o instante de sumir
+  for (const id of before?.at.keys() ?? []) if (!plan.at.has(id)) cards.push({id, g: card(id), from: before.at.get(id), k: before.k});
+  for (const id of scene.ids) cards.push({id, g: card(id), at: scene.nodeAt.get(id), to: plan.at.get(id), from: before?.at.get(id), k: before?.k});
+  arrows = plan.lines.map((line, i) => {
+    const g = svg("g", {}, $("arrows")), tag = svg("g", {class: "label"}, $("labels")), {x, y, w, h, text} = plan.tags[i];
+    const wire = svg("path", {class: "wire", pathLength: 1, d: `M${line.x1} ${line.y1}L${line.x2} ${line.y2}`}, g);
+    const angle = Math.atan2(line.y2 - line.y1, line.x2 - line.x1) * 180 / Math.PI;
+    const head = svg("path", {class: "head", d: "M-13 -8.5L3 0L-13 8.5z", transform: `translate(${line.x2} ${line.y2}) rotate(${angle})`}, g);
+    const packets = [0, 1].map(() => svg("circle", {class: "packet", r: 5}, g));
+    svg("rect", {x: x - w / 2, y: y - h / 2, width: w, height: h, rx: 12}, tag);
+    text.forEach((row, n) => { svg("text", {x, y: y - h / 2 + 20 + n * 21}, tag).textContent = row; });
+    return {g, tag, wire, head, packets, line, ends: [scene.arrows[i].source, scene.arrows[i].target], at: scene.arrowAt[i]};
   });
 }
 
-// a câmera enquadra só o que já entrou em cena, e desliza quando entra algo novo
-function frameOn(ids, extra, seconds) {
-  const points = ids.map(id => boxes.get(id)).filter(Boolean);
-  if (!points.length) return;
-  const xs = [...points.flatMap(p => [p.x - W / 2, p.x + W / 2]), ...extra.map(p => p.x)];
-  const ys = [...points.flatMap(p => [p.y - H / 2, p.y + H / 2]), ...extra.map(p => p.y)];
-  const ratio = 1192 / 444;
-  let width = Math.max(Math.max(...xs) - Math.min(...xs) + 90, 820);
-  const height = Math.max(Math.max(...ys) - Math.min(...ys) + 70, width / ratio);
-  width = height * ratio;
-  const goal = [(Math.min(...xs) + Math.max(...xs)) / 2 - width / 2, (Math.min(...ys) + Math.max(...ys)) / 2 - height / 2, width, height];
-  const ease = calm || !camera ? 1 : 1 - Math.exp(-seconds * 3.5);
-  camera = camera ? camera.map((v, i) => v + (goal[i] - v) * ease) : goal;
-  $("map").setAttribute("viewBox", camera.join(" "));
+// a luz segue a fala: volta ao item sempre que uma palavra só dele é dita, e apaga se a fala muda
+// de assunto. O primeiro, e quem não é citado depois, acende ao entrar; sem citação nenhuma, percorre
+function turns(scene, groups, at, texts) {
+  const terms = texts.map(termsIn), step = 4.5;
+  const cited = scene.words.flatMap((word, n) => {
+    const who = terms.flatMap((list, i) => plain(word).split(" ").some(piece => list.includes(piece)) ? [i] : []);
+    const time = scene.duration * n / scene.words.length, [i] = who;
+    return who.length === 1 && time > at[i] - 1 ? [{i, at: Math.max(at[i], time)}] : [];
+  });
+  const list = [...groups.keys()].filter(i => !i || !cited.some(turn => turn.i === i)).map(i => ({i, at: at[i]})).concat(cited).sort((a, b) => a.at - b.at)
+    // citado de novo logo em seguida: já está aceso
+    .reduce((kept, turn) => kept.at(-1)?.i === turn.i && turn.at < kept.at(-1).at + step - 1 ? kept : [...kept, turn], []);
+  if (groups.length > 1 && !cited.length) for (let i = 0, next = at.at(-1) + step; next < scene.duration - 1; i++, next += step) list.push({i: i % groups.length, at: next});
+  return list.map((turn, n) => ({nodes: groups[turn.i], at: turn.at, until: Math.min(list[n + 1]?.at ?? Infinity, groups.length > 1 ? turn.at + step : Infinity)}));
 }
+
+function showCode(scene) {
+  const {code} = scene, lines = $("lines");
+  $("file").textContent = code.path;
+  lines.style.setProperty("--digits", String(code.start_line + code.lines.length).length);
+  const rows = code.lines.map((text, i) => {
+    const row = el("div", undefined, lines);
+    el("b", code.start_line + i, row);
+    el("span", text || " ", row);
+    return row;
+  });
+  shrink(lines, 26, 14, size => lines.scrollHeight <= lines.clientHeight && (size <= 16 || rows.every(row => row.offsetHeight < size * 2.4)));
+  // com linhas em foco, o trecho entra logo e elas acendem com a fala; sem foco, as linhas vão entrando
+  const hot = (code.focus ?? []).map(n => rows[n - code.start_line]).filter(Boolean);
+  const pace = hot.length ? .03 : spread(scene) / Math.max(1, rows.length - 1);
+  entries.push({node: $("editor"), at: .05}, ...rows.map((node, i) => ({node, at: .15 + i * pace})));
+  for (const row of hot) row.className = "focus";
+  const texts = hot.map(row => row.lastChild.textContent);
+  const groups = hot.map(row => [row]);
+  lights = scene.cues ? lightsOf(scene.cues.screen, groups) : turns(scene, groups, cues(scene, texts), texts);
+}
+
+function showPanel(scene) {
+  const {panel} = scene, {boxes, items, size} = PANELS[panel.type](panel, !!scene.cues);
+  $("panel").replaceChildren(...boxes);
+  shrink($("panel"), size, 14, now => boxes.every(box => box.offsetHeight <= $("panel").clientHeight && box.scrollWidth <= box.clientWidth)
+    && (now <= 16 || [...$("panel").querySelectorAll("pre div")].every(row => row.offsetHeight < now * 2.4)));
+  const at = scene.cues ? firstAt(scene.cues.screen, items.length) : cues(scene, items.map(item => item.text), !items[0]?.wait);
+  const late = new Set(items.flatMap(item => item.nodes));
+  entries.push(...boxes.filter(box => !late.has(box)).map(node => ({node, at: .05})),
+    ...items.flatMap((item, i) => item.nodes.map(node => ({node, at: at[i]}))));
+  lights = scene.cues ? lightsOf(scene.cues.screen, items.map(item => [...item.nodes, ...(item.box ? [item.box] : [])]))
+    : turns(scene, items.map(item => item.nodes), at, items.map(item => item.text));
+}
+
+/* ---------- painéis: as caixas e, na ordem, o que entra com a fala ---------- */
+function frame(title, badge, bad) {
+  const box = el("div"), head = el("header", undefined, box);
+  box.className = "card-of";
+  if (badge) el("b", badge, head).className = bad ? "bad" : "";
+  else for (let i = 0; i < 3; i++) el("i", undefined, head);
+  el("span", title, head);
+  return box;
+}
+function typed(lines, box) {
+  if (!lines.length) return [];
+  const pre = el("pre", undefined, box);
+  return lines.map(text => {
+    const node = el("div", text || " ", pre);
+    node.className = text.startsWith("$ ") ? "typed" : "out";
+    return {text, nodes: [node]};
+  });
+}
+const PANELS = {
+  request(p, marked) {
+    const asked = frame(p.path, p.method), sent = typed(p.sent, asked);
+    const whole = (rows, box) => ({nodes: rows.flatMap(row => row.nodes), box}), items = marked ? [whole(sent, asked)] : sent;
+    asked.classList.add("exchange");
+    if (!p.status && !p.received.length) return {boxes: [asked], items, size: 22};
+    const answer = frame("resposta", String(p.status ?? "↩"), p.status >= 400), hop = el("div", "→");
+    answer.classList.add("exchange");
+    hop.className = "hop";
+    // a resposta só chega depois do pedido
+    const back = {text: `resposta responde devolve ${p.status}`, nodes: [hop, answer], wait: true}, received = typed(p.received, answer);
+    items.push(...(marked ? [whole([back, ...received], answer)] : [back, ...received]));
+    return {boxes: [asked, hop, answer], items, size: 22};
+  },
+  terminal(p) {
+    const box = frame("terminal");
+    box.style.minWidth = "760px";
+    return {boxes: [box], items: typed(p.lines, box), size: 22};
+  },
+  table(p, marked) {
+    const box = frame(p.title), table = el("table", undefined, box), head = el("tr", undefined, table);
+    p.columns.forEach(text => el("th", text, head));
+    const rows = p.rows.map(cells => {
+      const row = el("tr", undefined, table);
+      return cells.map(text => ({text, nodes: [el("td", text, row)]}));
+    });
+    // sem marcas, tabela pequena entra casa a casa; a maior, linha a linha
+    const items = rows.length < 3 && !marked ? rows.flat() : rows.map(cells => ({text: cells.map(c => c.text).join(" "), nodes: cells.flatMap(c => c.nodes)}));
+    return {boxes: [box], items, size: p.columns.length <= 4 && p.rows.length <= 4 ? 30 : 24};
+  },
+  tree(p) {
+    const box = frame(board.name), pre = el("pre", undefined, box);
+    return {boxes: [box], size: 23, items: p.paths.map(path => {
+      const cut = path.replace(/\/$/, "").lastIndexOf("/") + 1, row = el("div", path.slice(0, cut), pre);
+      row.className = `path-of${p.focus.includes(path) ? " on" : ""}`;
+      el("b", path.slice(cut), row);
+      return {text: path.slice(cut), nodes: [row]};
+    })};
+  },
+  number(p) {
+    const box = el("div");
+    box.className = "big";
+    el("strong", p.value, box);
+    return {boxes: [box], items: [{text: p.label, nodes: [el("span", p.label, box)]}], size: 28};
+  },
+  picture(p) {
+    const picture = board.pictures?.[p.id];
+    const box = frame(p.label || picture.alt), image = el("img", undefined, box);
+    box.classList.add("shot");
+    image.src = picture.src;
+    image.alt = picture.alt;
+    return {boxes: [box], items: [], size: 20};
+  },
+};
 
 function sceneAt(t) {
   let index = scenes.length - 1;
   while (index > 0 && scenes[index].start > t) index--;
   return index;
 }
+const tintOf = c => TINTS[video.chapters[c]?.topic] ?? TINTS.overview;
 
-function draw(seconds = 1) {
+function draw() {
   const index = sceneAt(time);
   if (index !== current) show(index);
-  const scene = scenes[current];
+  const scene = scenes[current], {c} = scene, chapterAt = time - video.chapters[c].scenes[0].start;
   const elapsed = time - scene.start;
-
-  if (!scene.code) {
-    const present = [];
-    for (const [id, g] of nodes) {
-      const at = scene.nodeAt.get(id);
-      const lit = at !== undefined && elapsed >= at;
-      const there = lit || scene.before.has(id);
-      g.classList.toggle("in", there);
-      g.classList.toggle("on", lit);
-      if (there) present.push(id);
-    }
-    const inside = new Set(present);
-    for (const {c, node} of edges) node.classList.toggle("in", inside.has(c.source) && inside.has(c.target));
-
-    for (const arrow of arrows) {
-      const progress = calm ? +(elapsed >= arrow.at) : clamp01((elapsed - arrow.at) / .8);
-      arrow.g.style.display = progress > 0 ? "" : "none";
-      arrow.wire.style.strokeDashoffset = 1 - progress;
-      arrow.head.style.display = progress >= 1 ? "" : "none";
-      arrow.tag.style.opacity = clamp01((elapsed - arrow.at - .35) / .4);
-      arrow.packets.forEach((packet, i) => {
-        // enquanto desenha, o ponto puxa a linha; depois o sinal segue da origem ao destino
-        const flow = progress < 1 ? progress : ((elapsed - arrow.at - .8) / 1.5 + i / 2) % 1;
-        packet.style.display = progress < 1 && i ? "none" : "";
-        const p = arrow.wire.getPointAtLength(arrow.length * flow);
-        packet.setAttribute("cx", p.x);
-        packet.setAttribute("cy", p.y);
-      });
-    }
-    // no começo do vídeo ainda não há peça: enquadra a primeira que vai entrar
-    frameOn(present.length ? present : [...scene.nodeAt.keys()].slice(0, 1), arrows.filter(a => elapsed >= a.at).map(a => a.middle), seconds);
-  }
-  for (const step of trail) step.node.classList.toggle("on", elapsed >= step.at);
-  [...$("bullets").children].forEach((b, i) => b.classList.toggle("on", elapsed >= scene.bulletAt[i]));
+  const tint = `color-mix(in srgb,${tintOf(c)} ${Math.round(shown(chapterAt, .9) * 100)}%,${tintOf(c - 1)})`;
+  if ($("main").style.getPropertyValue("--tint") !== tint) $("main").style.setProperty("--tint", tint);
+  enter($("heading"), elapsed + .1);
+  enter($("chapter"), chapterAt + .1);
+  if (scene.staged) drawStage(scene, elapsed);
+  for (const {node, at} of entries) enter(node, elapsed - at);
+  for (const node of $("stage").querySelectorAll(".lit")) node.classList.remove("lit");
+  for (const {nodes, at, until} of lights) if (elapsed >= at && elapsed < until) nodes.forEach(node => node.classList.add("lit"));
+  $("lines").classList.toggle("dimmed", !!scene.code && elapsed >= lights[0]?.at);
+  // imagem e número chegam devagar mais perto, sem passar da área
+  if (["picture", "number"].includes(scene.panel?.type)) $("panel").firstChild.style.scale = calm ? 1 : .95 + .05 * clamp01(elapsed / scene.duration);
+  trail.forEach((step, i) => {
+    step.node.classList.toggle("on", elapsed >= step.at);
+    step.node.classList.toggle("now", trail.findLastIndex(s => elapsed >= s.at) === i && !scene.cues);
+  });
 
   subtitle(scene, elapsed);
   $("seek").value = time;
-  $("time").textContent = `${clock(time)} / ${clock(board.duration)}`;
-  $("now").textContent = `· ${board.chapters[scene.c].title}`;
+  $("time").textContent = `${clock(time)} / ${clock(video.duration)}`;
+  $("now").textContent = `· ${video.chapters[scene.c].title}`;
   let before = 0;
   [...$("segments").children].forEach((segment, i) => {
     segment.firstChild.style.width = `${clamp01((time - before) / lengths[i]) * 100}%`;
     before += lengths[i];
+  });
+}
+
+function drawStage(scene, elapsed) {
+  // a seta da vez fica forte, com as duas pontas acesas; as que já passaram recuam
+  const latest = scene.turns.findLast(([, at]) => elapsed >= at)?.[1];
+  const now = scene.turns.filter(([, at]) => at === latest).map(([i]) => i);
+  const slide = shown(elapsed, .8);
+  for (const {id, g, at, to, from, k} of cards) {
+    // continua: desliza do lugar que tinha até o novo; sai: some; nova: cresce no lugar
+    const p = to ? shown(elapsed - at) : 1 - shown(elapsed, .25), spot = to ?? from, moving = to && from && slide < 1;
+    const x = moving ? from.x + (to.x - from.x) * slide : spot.x, y = moving ? from.y + (to.y - from.y) * slide : spot.y;
+    const size = !to ? k : moving ? k + (scene.plan.k - k) * slide : scene.plan.k * (.8 + .2 * p);
+    g.setAttribute("transform", `translate(${x} ${y}) scale(${size})`);
+    g.style.opacity = p;
+    g.classList.toggle("on", !!to && (!now.length || now.some(i => arrows[i].ends.includes(id))));
+  }
+  arrows.forEach((arrow, i) => {
+    const since = elapsed - arrow.at, progress = calm ? +(since >= 0) : clamp01(since / .8);
+    arrow.g.style.display = progress > 0 ? "" : "none";
+    arrow.g.style.opacity = now.includes(i) ? 1 : .55;
+    arrow.wire.style.strokeDashoffset = 1 - progress;
+    arrow.head.style.display = progress >= 1 ? "" : "none";
+    arrow.tag.style.opacity = shown(since - .35);
+    arrow.packets.forEach((packet, n) => {
+      // enquanto desenha, o ponto puxa a linha; depois o sinal segue da origem ao destino
+      const p = pointAt(arrow.line, progress < 1 ? progress : ((since - .8) / 1.5 + n / 2) % 1);
+      packet.style.display = !now.includes(i) || (progress < 1 && n) ? "none" : "";
+      packet.setAttribute("cx", p.x);
+      packet.setAttribute("cy", p.y);
+    });
   });
 }
 
@@ -531,7 +850,6 @@ function subtitle(scene, elapsed) {
   if (at !== caption) {
     caption = at;
     const line = el("p");
-    line.className = "enter";
     words = (scene.captions[at]?.text ?? "").split(" ").map(word => {
       const node = el("i", word, line);
       line.append(" ");
@@ -539,6 +857,7 @@ function subtitle(scene, elapsed) {
     });
     $("caption").replaceChildren(line);
   }
+  enter($("caption").firstChild, time - scene.captions[at].start + .15);
   const before = scene.captions.slice(0, at).reduce((sum, c) => sum + c.text.split(" ").length, 0);
   const spoken = Math.floor(elapsed / scene.duration * scene.words.length + .15) - before;
   words.forEach((node, i) => {
@@ -564,7 +883,7 @@ function pickVoice() {
   const kept = voice.list.findIndex(v => v.name === voice.chosen?.name);
   voice.chosen = voice.list[kept] ?? voice.list.find(v => v.localService) ?? null;
   $("voice").value = voice.on && voice.chosen ? voice.list.indexOf(voice.chosen) : "";
-  $("note").textContent = voice.list.length ? "" : "Não há voz em português neste navegador. As legendas continuam.";
+  $("note").textContent = voice.list.length || !scenes.length ? "" : "Não há voz em português neste navegador. As legendas continuam.";
 }
 function setVoice(on, chosen = voice.chosen) {
   hush();
@@ -598,7 +917,7 @@ function tick(now) {
   const seconds = last === null ? 0 : Math.min((now - last) / 1000, .25);
   last = now;
   if (playing) {
-    let next = Math.min(time + seconds * speed, board.duration);
+    let next = Math.min(time + seconds * speed, video.duration);
     // alguns navegadores não avisam o fim da fala: depois do prazo, segue
     if (voice.busy && now > voice.limit) voice.busy = false;
     if (voice.on) {
@@ -609,20 +928,22 @@ function tick(now) {
       // o relógio espera a fala terminar antes de passar da legenda
       if (voice.busy) next = Math.min(next, Math.max(time, scene.captions[at].end - .05));
     }
+    playEffects(time, next);
     time = next;
-    if (time >= board.duration) {
+    if (time >= video.duration) {
       pause();
       // um instante a mais para o último quadro entrar no arquivo
       if (recording) setTimeout(() => stopRecording(true), 600);
     }
   }
-  draw(seconds);
+  draw();
   requestAnimationFrame(tick);
 }
 
 const ICONS = {
   play: "M8 5v14l11-7z", pause: "M7 5h4v14H7zM13 5h4v14h-4z", prev: "M6 5h2v14H6zM20 5v14L9 12z",
   next: "M16 5h2v14h-2zM4 5l11 7L4 19z", save: "M11 4h2v9l3-3 1.4 1.4L12 16.8l-5.4-5.4L8 10l3 3zM5 18h14v2H5z",
+  effects: "M4 9v6h4l5 4V5L8 9zM15.5 8.5a5 5 0 0 1 0 7l1.2 1.2a6.6 6.6 0 0 0 0-9.4z",
   full: "M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z",
 };
 function icon(target, name) {
@@ -633,9 +954,10 @@ function icon(target, name) {
 
 function play() {
   if (playing) return;
-  if (time >= board.duration) time = 0;
+  if (time >= video.duration) time = 0;
   $("cover").hidden = true;
   playing = true;
+  readyEffects();
   icon($("play"), "pause");
   $("play").setAttribute("aria-label", "Pausar");
   wake();
@@ -656,10 +978,10 @@ function toggle() {
   $("flash").classList.add("go");
 }
 function go(t) {
-  time = Math.max(0, Math.min(t, board.duration));
+  time = Math.max(0, Math.min(t, video.duration));
   $("cover").hidden = true;
   hush();
-  draw(0);
+  draw();
 }
 
 // em tela cheia os controles somem enquanto o vídeo roda e o mouse está parado
@@ -682,7 +1004,7 @@ function askExport() {
   pause();
   const supported = !!(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder && window.CropTarget);
   $("about").textContent = supported
-    ? `O vídeo é gravado enquanto toca, então leva o tempo dele (${clock(board.duration)}).`
+    ? `O vídeo é gravado enquanto toca, então leva o tempo dele (${clock(video.duration)}).`
     : "Este navegador não grava a própria aba. Abra o arquivo no Chrome ou no Edge, no computador.";
   $("record").disabled = !supported;
   $("export").showModal();
@@ -699,10 +1021,18 @@ async function record() {
     // recorta só o palco; falha se a pessoa escolher outra janela
     await video.cropTo(await CropTarget.fromElement($("frame")));
     const tracks = [video];
-    if ($("mic").checked) {
-      const mic = await navigator.mediaDevices.getUserMedia({audio: true});
-      streams.push(mic);
-      tracks.push(...mic.getAudioTracks());
+    readyEffects();
+    if (effects.context && (effects.on || $("mic").checked)) {
+      // o gravador aceita uma faixa de áudio só: efeitos e microfone são misturados
+      const mixed = effects.context.createMediaStreamDestination();
+      effects.out.connect(mixed);
+      streams.push(mixed.stream);
+      if ($("mic").checked) {
+        const mic = await navigator.mediaDevices.getUserMedia({audio: true});
+        streams.push(mic);
+        effects.context.createMediaStreamSource(mic).connect(mixed);
+      }
+      tracks.push(...mixed.stream.getAudioTracks());
     }
     const type = FORMATS.find(format => MediaRecorder.isTypeSupported(format));
     const recorder = new MediaRecorder(new MediaStream(tracks), {mimeType: type, videoBitsPerSecond: 6_000_000});
@@ -783,23 +1113,11 @@ function inline(text, parent) {
     if (piece.startsWith("`")) return el("code", piece.slice(1, -1), parent);
     if (piece.startsWith("*")) return inline(piece.slice(1, -1), el("em", undefined, parent));
     const [, label, target] = piece.match(/\[([^\]]+)\]\((#[\w-]*)\)/);
-    el("a", label, parent).href = target;
+    const link = el("a", label, parent);
+    link.href = target;
+    // o endereço guarda o modo do vídeo: o link só rola a página
+    link.onclick = e => { e.preventDefault(); $(target.slice(1))?.scrollIntoView(); };
   });
-}
-
-// o diagrama do documento é o mesmo do vídeo, com todas as peças acesas
-function fullMap() {
-  const points = [...boxes.values()];
-  const x = Math.min(...points.map(p => p.x)) - W / 2 - 20, y = Math.min(...points.map(p => p.y)) - H / 2 - 40;
-  const width = Math.max(...points.map(p => p.x)) + W / 2 + 20 - x, height = Math.max(...points.map(p => p.y)) + H / 2 + 40 - y;
-  const map = svg("svg", {viewBox: `${x} ${y} ${width} ${height}`, role: "img", "aria-label": "Diagrama das peças"});
-  for (const {node} of edges) map.append(node.cloneNode());
-  for (const node of nodes.values()) {
-    const copy = node.cloneNode(true);
-    copy.setAttribute("class", "node in");
-    map.append(copy);
-  }
-  return map;
 }
 
 function markdown(source, root) {
@@ -811,7 +1129,7 @@ function markdown(source, root) {
     if (line.startsWith("```")) {
       const kind = line.slice(3).trim(), inside = [];
       while (++i < lines.length && !lines[i].startsWith("```")) inside.push(lines[i]);
-      if (kind === "mermaid") root.append(fullMap());
+      if (kind === "mermaid") el("div", undefined, root).className = "figure";
       else el("pre", inside.join("\n"), root);
     } else if (title) {
       const node = el("h" + title[1].length, undefined, root);
@@ -820,7 +1138,8 @@ function markdown(source, root) {
     } else if (line.startsWith("|")) {
       const table = el("table", undefined, root);
       const row = (text, tag) => {
-        const tr = el("tr", undefined, table);
+        // no PDF, o cabeçalho se repete e não fica sozinho no fim da página
+        const tr = el("tr", undefined, tag === "th" ? el("thead", undefined, table) : table);
         for (const cell of cells(text)) inline(cell, el(tag, undefined, tr));
       };
       row(line, "th");
@@ -838,27 +1157,30 @@ function markdown(source, root) {
   }
 }
 
-function tab(report) {
-  if (report) pause();
-  $("player").hidden = report;
-  $("report").hidden = !report;
-  $("tab-video").setAttribute("aria-selected", !report);
-  $("tab-report").setAttribute("aria-selected", report);
+const TABS = {video: "player", diagram: "diagram", report: "report"};
+function tab(name) {
+  if (name !== "video") pause();
+  $("note").textContent = "";
+  for (const key in TABS) {
+    $(TABS[key]).hidden = key !== name;
+    $(`tab-${key}`).setAttribute("aria-selected", key === name);
+  }
+  $("modes").hidden = name !== "video" || videos.length < 2;
 }
 
-const lengths = board.chapters.map(c => c.scenes.reduce((sum, s) => sum + s.duration, 0));
+const lengths = video.chapters.map(c => c.scenes.reduce((sum, s) => sum + s.duration, 0));
 for (const length of lengths) {
   const segment = el("span", undefined, $("segments"));
   segment.style.flex = `${length} 1 0`;
   el("i", undefined, segment);
 }
-$("seek").max = board.duration;
+$("seek").max = video.duration;
 $("seek").oninput = e => go(Number(e.target.value));
 $("track").onpointermove = e => {
   const box = $("track").getBoundingClientRect();
-  const t = clamp01((e.clientX - box.left) / box.width) * board.duration;
+  const t = clamp01((e.clientX - box.left) / box.width) * video.duration;
   const scene = scenes[sceneAt(t)];
-  $("tip").textContent = `${clock(t)} · ${board.chapters[scene.c].title}`;
+  $("tip").textContent = `${clock(t)} · ${video.chapters[scene.c].title}`;
   $("tip").style.left = `${Math.max(80, Math.min(box.width - 80, e.clientX - box.left))}px`;
   $("tip").hidden = false;
 };
@@ -888,7 +1210,9 @@ addEventListener("keydown", e => {
     return;
   }
   if ($("export").open) return;
-  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest("select") || !$("report").hidden) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest("select") || $("player").hidden) return;
+  // com foco num botão, o espaço é dele
+  if (e.key === " " && e.target.closest("button")) return;
   const actions = {
     " ": toggle, k: toggle, f: fullscreen, n: nextScene, p: previousScene,
     m: () => setVoice(!voice.on), ArrowLeft: () => go(time - 5), ArrowRight: () => go(time + 5),
@@ -896,29 +1220,50 @@ addEventListener("keydown", e => {
   };
   const action = actions[e.key.length === 1 ? e.key.toLowerCase() : e.key];
   if (!action) return;
-  // evita que o espaço também acione o botão em foco
   e.preventDefault();
   wake();
   action();
 });
-addEventListener("keyup", e => { if (e.key === " " && e.target.closest("#player button")) e.preventDefault(); });
+// clique do mouse não deixa o foco no botão: o espaço seguinte continua sendo do vídeo
+addEventListener("click", e => { if (e.detail) e.target.closest("#controls button,#tabs button")?.blur(); }, true);
 
 icon($("play"), "play");
 icon($("prev"), "prev");
 icon($("next"), "next");
 icon($("full"), "full");
 icon($("save"), "save");
+icon($("effects"), "effects");
+$("effects").onclick = () => {
+  effects.on = !effects.on;
+  $("effects").setAttribute("aria-pressed", effects.on);
+};
 $("save").onclick = askExport;
 $("cancel").onclick = () => $("export").close();
 $("record").onclick = record;
+const diagram = board.components.length ? setupDiagram(board) : null;
+$("tabs").hidden = false;
+$("tab-video").hidden = !scenes.length;
+$("tab-diagram").hidden = !diagram;
+$("tab-report").hidden = !board.report;
+for (const key in TABS) $(`tab-${key}`).onclick = () => tab(key);
 if (board.report) {
   markdown(board.report, $("doc"));
-  $("tabs").hidden = false;
-  $("tab-video").onclick = () => tab(false);
-  $("tab-report").onclick = () => tab(true);
+  const draw = theme => { for (const box of $("doc").querySelectorAll(".figure")) if (diagram) box.replaceChildren(diagram.figure(theme)); };
+  draw("dark");
   $("pdf").onclick = () => print();
   $("md").onclick = () => download(new Blob([board.report], {type: "text/markdown"}), `${board.name}-relatorio.md`);
-  addEventListener("beforeprint", () => tab(true));
+  addEventListener("beforeprint", () => { tab("report"); draw("light"); });
+  addEventListener("afterprint", () => draw("dark"));
+}
+if (videos.length > 1) {
+  $("modes").hidden = false;
+  for (const v of videos) {
+    const button = el("button", `${v.mode === "full" ? "Completo" : "Curto"} · ${clock(v.duration)}`, $("modes"));
+    button.setAttribute("aria-pressed", v === video);
+    button.onclick = () => { location.hash = `video-${v.mode}`; };
+  }
+  // vale também para o Voltar do navegador; recarregar é o jeito simples de trocar tudo de uma vez
+  addEventListener("hashchange", () => { if (wanted() !== video) location.reload(); });
 }
 
 // cabe na largura e na altura: em tela cheia a sobra é dos controles
@@ -928,12 +1273,13 @@ function fit() {
   $("stage").style.transform = `translate(${(width - 1280 * scale) / 2}px,${(height - 720 * scale) / 2}px) scale(${scale})`;
 }
 new ResizeObserver(fit).observe($("frame"));
-document.title = board.title;
-document.querySelector("#cover h1").textContent = board.title;
-document.querySelector("#cover p").textContent = `${board.name} · ${clock(board.duration)}`;
+document.title = video.title;
+document.querySelector("#cover h1").textContent = video.title;
+document.querySelector("#cover p").textContent = `${board.name} · ${clock(video.duration)}`;
 window.speechSynthesis?.addEventListener("voiceschanged", pickVoice);
 pickVoice();
-requestAnimationFrame(tick);
+if (scenes.length) requestAnimationFrame(tick);
+else tab(diagram ? "diagram" : "report");
 </script>
 </body>
 </html>

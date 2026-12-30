@@ -5,8 +5,8 @@ from repo_cinema.services import architecture as architecture_service
 
 
 def analyze_architecture(project_id: str) -> dict:
-    """Fatos sobre a arquitetura, sem IA: dependências entre pastas, arquivos mais
-    importados, tabelas, serviços do compose, variáveis de ambiente, bibliotecas,
+    """Fatos sobre a arquitetura, sem IA: file_map (os lugares mais importantes,
+    numerados, e quem usa quem), dependências entre pastas, arquivos mais importados, tabelas, serviços do compose, variáveis de ambiente, bibliotecas,
     CI e testes. São pistas: confirme com read_file.
     """
     try:
@@ -19,10 +19,11 @@ def analyze_architecture(project_id: str) -> dict:
 
 
 def validate_analysis(project_id: str, analysis: Analysis) -> dict:
-    """Confere a análise, monta o relatório com o diagrama e o grava em saved_to,
-    onde fica até o player.html ser gerado.
+    """Confere a análise e grava em saved_to um player.html com o diagrama completo
+    e o relatório. O vídeo entra no mesmo arquivo depois, com validate_script.
 
-    Toda evidência precisa apontar para linhas que você já leu com read_file.
+    Toda evidência precisa apontar para linhas que você já leu com read_file. As setas
+    são comparadas com os imports: warnings diz quais o código não mostra.
     Se valid vier falso, corrija os errors e envie de novo. O campo report só vem
     preenchido quando não foi possível gravar o arquivo.
     """

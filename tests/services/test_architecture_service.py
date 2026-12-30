@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from repo_cinema.domain import player
 from repo_cinema.domain.analysis import Analysis
 from repo_cinema.services import architecture, mapping, repository
 
@@ -18,6 +19,8 @@ FACT = {"text": "está no código", "kind": "fact", "evidence": EVIDENCE}
 UNKNOWN = {"text": "não encontrei", "kind": "unknown"}
 ANALYSIS = {
     "summary": "Uma API que grava usuários no banco.",
+    "audience": "Quem mantém o cadastro",
+    "uses": [FACT],
     "folders": [{"path": "app", "purpose": "o backend"}],
     "components": [
         {
@@ -82,10 +85,11 @@ def validate(project_id, change=None):
     if change:
         change(data)
     result = architecture.validate_analysis(project_id, Analysis.model_validate(data))
-    # gravado, o relatório não volta na resposta: os testes o leem do arquivo
+    # gravado, o relatório não volta na resposta: os testes o leem da página
     if result["saved_to"]:
         assert result["report"] is None
-        result["report"] = Path(result["saved_to"]).read_text(encoding="utf-8")
+        page = Path(result["saved_to"]).read_text(encoding="utf-8")
+        result["report"] = player.extract(page)["report"]
     return result
 
 
@@ -121,6 +125,31 @@ def test_valid_analysis_produces_a_report_with_a_diagram(project_id):
     assert "README.md" in result["warnings"][0]
 
 
+def test_uses_show_how_sure_they_are(project_id):
+    mapping.read_file(project_id, "app/main.py")
+
+    assert "- está no código *(fato)* (prova: 1)" in validate(project_id)["report"]
+
+
+def test_dot_in_a_path_changes_nothing(project_id):
+    mapping.read_file(project_id, "app/main.py")
+
+    def paths(prefix):
+        def change(data):
+            data["components"][0]["paths"] = [f"{prefix}app/main.py"]
+            data["components"][1]["paths"] = [f"{prefix}app/db.py"]
+            # invertida de propósito: o aviso só existe se os caminhos forem entendidos
+            data["connections"][0].update(source="db", target="api", protocol="chamada")
+            data["data"][0]["evidence"][0]["path"] = f"{prefix}app/main.py"
+
+        return change
+
+    plain, dotted = validate(project_id, paths("")), validate(project_id, paths("./"))
+
+    assert any("Confira o sentido da seta" in w for w in plain["warnings"])
+    assert dotted == plain
+
+
 def test_report_lists_what_was_only_partly_read(project_id):
     mapping.read_file(project_id, "app/main.py", end_line=2)
 
@@ -144,6 +173,7 @@ def test_text_cannot_break_a_table(project_id):
         (lambda d: d["connections"][0].update(target="fila"), "componente inexistente"),
         (lambda d: d["folders"][0].update(path="web"), "pasta não existe"),
         (lambda d: d["data"][0].update(evidence=[]), "um fato precisa de evidência"),
+        (lambda d: d["uses"][0].update(evidence=[]), "um fato precisa de evidência"),
         (
             lambda d: d["data"][0]["evidence"][0].update(end_line=99),
             "inválidas",

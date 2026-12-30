@@ -154,7 +154,7 @@ Tools disponíveis: `open_repository` (recebe a URL e devolve `project_id`), `ma
 
 O relatório segue sempre o mesmo modelo, montado pelo servidor: visão geral com diagrama, como as peças conversam, fluxos, dados, decisões, riscos, operação, por onde mudar, pastas, o que ficou de fora (com a cobertura da leitura) e a lista de onde conferir cada afirmação.
 
-O resultado é um arquivo só, `repo-cinema-output/<dono>+<nome>/player.html`, na sua pasta de usuário, que continua lá depois que o clone é apagado. O relatório e o roteiro vão dentro dele. Se o roteiro não for concluído, fica o `relatorio.md`. A variável `REPO_CINEMA_OUTPUT` muda o local. Rodar de novo substitui os arquivos.
+O resultado é um arquivo só, `repo-cinema-output/<dono>+<nome>/player.html`, na sua pasta de usuário, que continua lá depois que o clone é apagado. O diagrama e o relatório entram assim que a análise é aprovada, e o vídeo, quando o roteiro termina. A variável `REPO_CINEMA_OUTPUT` muda o local. Rodar de novo substitui o arquivo.
 
 Para ver o vídeo, abra o `player.html` no Chrome ou no Edge. Um clique pausa, e o teclado segue o YouTube (espaço, setas, `F`). A aba Relatório mostra o documento e permite salvar em PDF. Quem recebe o arquivo recebe também o relatório. O botão de baixar grava o vídeo em MP4 pela própria aba, no Chrome ou no Edge, no tempo de duração dele, com a opção de gravar sua voz. Para gerar o player de novo com o molde atual, sem usar a LLM:
 

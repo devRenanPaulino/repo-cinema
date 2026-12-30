@@ -11,7 +11,7 @@ Não é um teste do `pytest`: o motor não chama modelo nenhum. Quem roda o pain
 
        uv run python scripts/panel.py metrics caminho/player.html
 
-3. Prepare o material (a primeira vez pede um navegador: `uv run --with playwright playwright install chromium`):
+3. Prepare o material numa pasta nova ou vazia, uma por rodada (a primeira vez pede um navegador: `uv run --with playwright playwright install chromium`):
 
        uv run --with playwright --with pillow python scripts/panel.py prepare caminho/player.html pasta
 

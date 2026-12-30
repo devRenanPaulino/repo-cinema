@@ -31,6 +31,10 @@ def metrics(board: dict) -> list[tuple[str, str, bool]]:
         allowed = max(2, len(scenes) // contract.SCENES_PER_TABLE)
         tables = kinds.count("table")
         longest = contract.FORMATS[video["mode"]].max_seconds
+        flows = sum(c.get("topic") == "flow" for c in video["chapters"])
+        # só três fluxos justificam passar do tamanho comum
+        if video["mode"] == "full" and flows == contract.FORMATS["full"].max_flows:
+            longest = contract.MAX_FULL_SECONDS
         found.append(
             (
                 f"{name}: duração (s)",
@@ -70,7 +74,7 @@ def averages(results: list[dict]) -> dict[str, float]:
             if isinstance(value, dict):
                 value = sum(value.values()) / len(value)
             totals.setdefault(name, []).append(value)
-    return {name: round(sum(v) / len(v), 1) for name, v in totals.items()}
+    return {name: sum(v) / len(v) for name, v in totals.items()}
 
 
 def prepare(page: Path, folder: Path) -> None:
@@ -157,7 +161,12 @@ def main(args: list[str]) -> int:
             print(f"{'ok ' if ok else 'FORA'} {name}: {value}")
         return 0 if all(ok for _, _, ok in rows) else 1
     if len(args) == 3 and args[0] == "prepare":
-        prepare(Path(args[1]), Path(args[2]))
+        folder = Path(args[2])
+        # sobras de outra rodada entrariam no material e na média
+        if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
+            print(f"A pasta {folder} já existe e não está vazia. Use uma pasta nova.")
+            return 1
+        prepare(Path(args[1]), folder)
         return 0
     if len(args) == 2 and args[0] == "score":
         files = sorted(Path(args[1]).glob("*.json"))
@@ -170,7 +179,7 @@ def main(args: list[str]) -> int:
             quiz = name in ("comuns", "tarefas")
             if not quiz and value <= TARGET:
                 below.append(name)
-            print(f"{name}: {value}")
+            print(f"{name}: {value:.2f}")
         print(f"{len(files)} avaliadores. Fora da meta: {', '.join(below) or 'nada'}")
         return 1 if below else 0
     print(__doc__)

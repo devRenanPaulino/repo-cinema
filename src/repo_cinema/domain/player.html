@@ -698,9 +698,11 @@ function showPanel(scene) {
   shrink($("panel"), size, 14, now => boxes.every(box => box.offsetHeight <= $("panel").clientHeight && box.scrollWidth <= box.clientWidth)
     && (now <= 16 || [...$("panel").querySelectorAll("pre div")].every(row => row.offsetHeight < now * 2.4)));
   const at = scene.cues ? firstAt(scene.cues.screen, items.length) : cues(scene, items.map(item => item.text), !items[0]?.wait);
+  // terminal e árvore não têm cabeçalho próprio: sem a primeira linha, a janela fica vazia
+  const enters = ["terminal", "tree"].includes(panel.type) ? at.map((time, i) => i ? time : Math.min(time, .4)) : at;
   const late = new Set(items.flatMap(item => item.nodes));
   entries.push(...boxes.filter(box => !late.has(box)).map(node => ({node, at: .05})),
-    ...items.flatMap((item, i) => item.nodes.map(node => ({node, at: at[i]}))));
+    ...items.flatMap((item, i) => item.nodes.map(node => ({node, at: enters[i]}))));
   lights = scene.cues ? lightsOf(scene.cues.screen, items.map(item => [...item.nodes, ...(item.box ? [item.box] : [])]))
     : turns(scene, items.map(item => item.nodes), at, items.map(item => item.text));
 }

@@ -563,7 +563,8 @@ function setupDiagram(board) {
       const shut = el("button", "×", box);
       shut.id = "shut";
       shut.setAttribute("aria-label", "Fechar");
-      shut.onclick = () => { chosen = null; follow(-1); };
+      // follow refaz o layout e a vista: sem fluxo, fechar não pode desfazer o zoom
+      shut.onclick = () => flow ? follow(-1) : choose(null);
     }
     if (chosen) {
       const node = byId.get(chosen);
@@ -667,7 +668,8 @@ function setupDiagram(board) {
   $("whole").onclick = fitView;
 
   /* exportar */
-  const file = extension => `${board.name}-arquitetura.${extension}`;
+  // com um fluxo escolhido, o arquivo leva só o recorte dele
+  const file = extension => `${board.name}-arquitetura${flow ? `-fluxo-${board.flows.indexOf(flow) + 1}` : ""}.${extension}`;
   // o arquivo não depende do tamanho da janela de quem baixa
   const sheet = () => Diagram.layout(shown(), 1600, 1000);
   async function copy(content, done) {

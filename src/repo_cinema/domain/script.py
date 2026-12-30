@@ -55,6 +55,10 @@ FORMATS: dict[Mode, Format] = {
 }
 
 
+def max_tables(scenes: int) -> int:
+    return max(2, scenes // SCENES_PER_TABLE)
+
+
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

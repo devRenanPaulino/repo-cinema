@@ -28,7 +28,7 @@ def metrics(board: dict) -> list[tuple[str, str, bool]]:
         name = MODES[video["mode"]]
         scenes = [s for c in video["chapters"] for s in c["scenes"]]
         kinds = [s["panel"]["type"] for s in scenes if s["panel"]]
-        allowed = max(2, len(scenes) // contract.SCENES_PER_TABLE)
+        allowed = contract.max_tables(len(scenes))
         tables = kinds.count("table")
         longest = contract.FORMATS[video["mode"]].max_seconds
         flows = sum(c.get("topic") == "flow" for c in video["chapters"])

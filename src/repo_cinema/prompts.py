@@ -5,7 +5,8 @@ from repo_cinema.domain.script import Mode
 
 def explain_architecture(url: str, video: str = "short") -> str:
     """Explica a arquitetura de um repositório: diagrama, relatório e vídeo.
-    video: short (cerca de 90 segundos), full (de 4 a 6 minutos), both ou none.
+    video: short (cerca de 90 segundos), full (essencial em até 4
+    minutos, mais extras), both ou none.
     """
     return f"""Explique a arquitetura de {url} para alguém que vai começar a trabalhar \
 nele e para um arquiteto que vai avaliá-lo. Use só as tools do repo-cinema, sem usar \

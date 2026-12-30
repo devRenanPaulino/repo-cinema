@@ -425,7 +425,7 @@ def _table_scenes(script: Script) -> list[str]:
         for s, scene in enumerate(chapter.scenes)
     ]
     tables = [w for w, scene in scenes if isinstance(scene.panel, contract.Table)]
-    allowed = max(2, len(scenes) // contract.SCENES_PER_TABLE)
+    allowed = contract.max_tables(len(scenes))
     if len(tables) <= allowed:
         return []
     return [

@@ -595,6 +595,26 @@ def test_unknown_route_is_told_without_blaming_a_prefix(analyzed, monkeypatch):
     assert "prefixo é montado em outro arquivo" in warning
 
 
+@pytest.mark.parametrize(
+    ("method", "warned"), [("GET", False), ("POST", False), ("DELETE", True)]
+)
+def test_route_with_several_methods_accepts_each_one(analyzed, method, warned):
+    project = repository.get_project(analyzed)
+    route = '@app.route("/login", methods=["GET", "POST"])\ndef login():\n    pass\n'
+    (project.path / "web.py").write_text(route, encoding="utf-8")
+    # o arquivo novo só é lido sem o que já estava guardado
+    project.cache.pop("inventory", None)
+    project.cache.pop("routes", None)
+    panel = {"type": "request", "method": method, "path": "/login"}
+
+    result = script.validate_script(
+        analyzed, short(lambda d: show(first_scene(d), panel=panel))
+    )
+
+    assert result["valid"], result["errors"]
+    assert any("list_routes" in w for w in result["warnings"]) == warned
+
+
 @pytest.mark.parametrize(("letters", "accepted"), [(250, True), (251, False)])
 def test_code_that_does_not_fit_the_screen_is_refused(analyzed, letters, accepted):
     project = repository.get_project(analyzed)

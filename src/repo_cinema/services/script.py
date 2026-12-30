@@ -502,7 +502,9 @@ def _unknown_routes(project: Project, script: Script) -> list[str]:
         f"{method} {path}"
         for method, path in asked
         if not any(
-            other in (method, "ANY") and _same_route(_segments(path), segments)
+            # uma rota pode aceitar vários métodos: "GET,POST"
+            (other == "ANY" or method in other.split(","))
+            and _same_route(_segments(path), segments)
             for other, segments in known
         )
     ]

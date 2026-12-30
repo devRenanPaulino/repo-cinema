@@ -1,5 +1,7 @@
 import copy
+from itertools import pairwise
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -64,12 +66,17 @@ SCENE = {
     "highlight": ["api"],
 }
 SCRIPT = {
+    "mode": "full",
     "title": "Como o projeto funciona",
     "chapters": [
         {"topic": topic, "title": f"Parte {topic}", "scenes": [copy.deepcopy(SCENE)]}
-        for topic in ("overview", "flow", "data", "risk", "change")
+        for topic in ("project", "overview", "flow", "data", "risk", "change")
     ],
 }
+
+SCRIPT["chapters"][0]["scenes"][0]["narration"] = (
+    "O Projeto guarda cadastros. Ele serve para quem atende o público todo dia."
+)
 
 
 @pytest.fixture
@@ -103,7 +110,13 @@ def validate(project_id, change=None):
 
 
 def first_scene(data):
-    return data["chapters"][0]["scenes"][0]
+    return data["chapters"][1]["scenes"][0]
+
+
+def show(scene, items=1, **screen):
+    """Troca o que a cena mostra e põe uma marca na fala para cada item."""
+    marks = "".join(f"[{n}] " for n in range(1, items + 1))
+    scene.update(screen, narration=marks + SCENE["narration"])
 
 
 def test_script_needs_a_validated_analysis(project_id):
@@ -113,8 +126,11 @@ def test_script_needs_a_validated_analysis(project_id):
 
 def test_report_is_saved_for_the_user(analyzed, output_folder):
     page = (output_folder / "dono+projeto" / "player.html").read_text(encoding="utf-8")
+    board = player.extract(page)
 
-    assert player.extract(page)["report"].startswith("# projeto")
+    assert board["report"].startswith("# projeto")
+    assert [c["id"] for c in board["components"]] == ["api", "db", "mail"]
+    assert board["videos"] == []
 
 
 def test_prepare_gives_instructions_and_material(analyzed):
@@ -122,16 +138,16 @@ def test_prepare_gives_instructions_and_material(analyzed):
 
     assert "overview" in result["instructions"]
     assert result["material"]["components"][0]["id"] == "api"
-    assert list(result["material"]["operations"]) == ["observability"]
+    # o completo ensina a rodar, testar e levar à produção
+    assert {"deploy", "ci", "tests"} <= set(result["material"]["operations"])
 
 
 def test_valid_script_becomes_a_storyboard_with_real_code(analyzed):
     def add_code(data):
-        first_scene(data)["code"] = {
-            "path": "main.py",
-            "start_line": 1,
-            "end_line": 2,
-        }
+        code = {"path": "main.py", "start_line": 1, "end_line": 2, "focus": [2]}
+        first_scene(data).update(
+            code=code, narration="A API recebe o pedido. [1] Depois ela grava tudo."
+        )
 
     result = validate(analyzed, add_code)
 
@@ -142,26 +158,30 @@ def test_valid_script_becomes_a_storyboard_with_real_code(analyzed):
     assert [p.name for p in Path(result["saved_to"]).parent.iterdir()] == [
         "player.html"
     ]
-    scene = board["videos"][0]["chapters"][0]["scenes"][0]
+    scene = board["videos"][0]["chapters"][1]["scenes"][0]
     assert scene["code"]["lines"] == ["import os", "print('oi')"]
+    assert scene["code"]["focus"] == [2]
     assert "Como o projeto funciona" in page
     assert board["report"].startswith("# projeto")
-    assert board["videos"][0]["duration"] == result["duration_seconds"] == 25.0
-    assert scene["captions"][0]["start"] == 0.0
-    assert scene["captions"][-1]["end"] == scene["duration"]
-    assert result["warnings"] == ["Peças que nunca aparecem: DB, MAIL"]
+    assert board["videos"][0]["duration"] == result["duration_seconds"] == 29.4
+    assert scene["narration"] == "A API recebe o pedido. Depois ela grava tudo."
+    # cinco de nove palavras já foram ditas
+    assert scene["cues"] == {"screen": [[0, 2.22]], "bullets": []}
+    assert scene["captions"][0]["start"] == scene["start"]
+    assert scene["captions"][-1]["end"] == scene["start"] + scene["duration"]
+    assert "Peças que nunca aparecem (2 de 3): DB, MAIL" in result["warnings"]
 
 
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        (lambda d: d["chapters"][3].update(topic="data"), "faltam capítulos"),
+        (lambda d: d["chapters"][4].update(topic="data"), "faltam capítulos"),
         (lambda d: d["chapters"].reverse(), "a ordem dos capítulos"),
         (
             lambda d: d["chapters"].__setitem__(
-                slice(1, 2), [copy.deepcopy(d["chapters"][1]) for _ in range(4)]
+                slice(2, 3), [copy.deepcopy(d["chapters"][2]) for _ in range(4)]
             ),
-            "capítulos de fluxo",
+            "no máximo 3 capítulo(s) de fluxo",
         ),
         (lambda d: first_scene(d).update(highlight=["fila"]), "inexistente"),
         (lambda d: first_scene(d).update(highlight=[]), "não mostra nada"),
@@ -173,17 +193,23 @@ def test_valid_script_becomes_a_storyboard_with_real_code(analyzed):
             lambda d: first_scene(d).update(
                 arrows=[{"source": "api", "target": "mail", "label": "x"}]
             ),
-            "não liga",
+            "no mesmo sentido. api se liga a: db; mail se liga a: nada",
         ),
         (
             lambda d: first_scene(d).update(
-                code={"path": "main.py", "start_line": 1, "end_line": 40}
+                code={"path": "main.py", "start_line": 1, "end_line": 40, "focus": [1]}
             ),
             "passa de 14 linhas",
         ),
         (
             lambda d: first_scene(d).update(
-                code={"path": "../x.py", "start_line": 1, "end_line": 2}
+                code={"path": "main.py", "start_line": 1, "end_line": 2, "focus": [3]}
+            ),
+            "focus traz linha fora do trecho 1-2: 3",
+        ),
+        (
+            lambda d: first_scene(d).update(
+                code={"path": "../x.py", "start_line": 1, "end_line": 2, "focus": [1]}
             ),
             "não existe no mapa",
         ),
@@ -198,12 +224,29 @@ def test_broken_scripts_are_rejected(
 
     assert not result["valid"]
     assert any(message in error for error in result["errors"]), result["errors"]
+    # a página continua lá, com o relatório, mas sem o vídeo recusado
     page = (output_folder / "dono+projeto" / "player.html").read_text(encoding="utf-8")
     assert player.extract(page)["videos"] == []
 
 
 @pytest.mark.parametrize(("chapters", "warned"), [(2, True), (3, False)])
 def test_flow_warning_never_asks_for_more_than_the_limit(project_id, chapters, warned):
+    result = validate_with_four_flows(project_id, chapters)
+
+    assert result["valid"], result["errors"]
+    flow_warnings = [w for w in result["warnings"] if "capítulos de fluxo" in w]
+    assert bool(flow_warnings) == warned
+    assert all("cabem até 3" in w for w in flow_warnings)
+
+
+def test_flow_warning_is_silent_when_the_video_is_long_enough(project_id):
+    result = validate_with_four_flows(project_id, 2, narration="uma " * 60, scenes=5)
+
+    assert result["duration_seconds"] >= 240
+    assert not [w for w in result["warnings"] if "capítulos de fluxo" in w]
+
+
+def validate_with_four_flows(project_id, chapters, scenes=1, **change):
     data = copy.deepcopy(ANALYSIS)
     data["flows"] = [{**data["flows"][0], "name": f"Fluxo {n}"} for n in range(4)]
     mapping.read_file(project_id, "main.py")
@@ -211,15 +254,11 @@ def test_flow_warning_never_asks_for_more_than_the_limit(project_id, chapters, w
     assert architecture.validate_analysis(project_id, analysis)["valid"]
 
     def set_flow_chapters(script_data):
-        flow = script_data["chapters"][1]
-        script_data["chapters"][1:2] = [copy.deepcopy(flow) for _ in range(chapters)]
+        flow = script_data["chapters"][2]
+        flow["scenes"] = [{**flow["scenes"][0], **change}] * scenes
+        script_data["chapters"][2:3] = [copy.deepcopy(flow) for _ in range(chapters)]
 
-    result = validate(project_id, set_flow_chapters)
-
-    assert result["valid"], result["errors"]
-    flow_warnings = [w for w in result["warnings"] if "capítulos de fluxo" in w]
-    assert bool(flow_warnings) == warned
-    assert all("cabem até 3" in w for w in flow_warnings)
+    return validate(project_id, set_flow_chapters)
 
 
 PYTHON_IF = "def f(x):\n    if not x:\n        return None\n"
@@ -271,12 +310,14 @@ def test_code_cut_cannot_leave_a_block_open(
 
         result = validate(
             project.project_id,
-            lambda d: first_scene(d).update(
+            lambda d: show(
+                first_scene(d),
                 code={
                     "path": "main.py",
                     "start_line": start_line,
                     "end_line": end_line,
-                }
+                    "focus": [start_line],
+                },
             ),
         )
     finally:
@@ -288,7 +329,7 @@ def test_code_cut_cannot_leave_a_block_open(
 
 def test_piece_that_debuts_in_the_last_chapter_is_warned(analyzed):
     def add_piece_at_the_end(data):
-        data["chapters"][-1]["scenes"][0]["highlight"] = ["api", "mail"]
+        data["chapters"][-1]["scenes"][0]["highlight"] = ["mail"]
 
     result = validate(analyzed, add_piece_at_the_end)
 
@@ -303,6 +344,53 @@ def test_captions_are_short_and_keep_every_word():
     assert all(len(p.split()) <= storyboard.MAX_CAPTION_WORDS for p in parts)
     assert " ".join(parts) == " ".join(narration.split())
     assert parts[-1] == "Outra frase curta."
+
+
+@pytest.mark.parametrize(
+    ("narration", "expected"),
+    [
+        (
+            "O servidor confere a senha e responde junto com um token, que é o crachá",
+            [
+                "O servidor confere a senha e responde junto com um token,",
+                "que é o crachá",
+            ],
+        ),
+        # vírgula perto demais da ponta deixaria uma palavra sozinha
+        (
+            "Depois, o servidor grava o endereço no banco e avisa a tela da Ana",
+            ["Depois, o servidor grava o endereço no", "banco e avisa a tela da Ana"],
+        ),
+    ],
+)
+def test_captions_prefer_to_break_at_a_comma(narration, expected):
+    assert storyboard.captions(narration) == expected
+
+
+@pytest.mark.parametrize(
+    ("seconds", "message"),
+    [
+        (185, "falha de cada fluxo, até três riscos"),
+        (300, None),
+        (478, "Corte cerca de 28"),
+    ],
+)
+def test_length_of_the_full_video_only_guides(analyzed, seconds, message):
+    words = round(seconds * storyboard.WORDS_PER_SECOND)
+
+    def fill(data):
+        for n, chapter in enumerate(data["chapters"]):
+            # 24 cenas de tamanho parecido, que somam as palavras pedidas
+            sizes = [(words + n * 4 + s) // 24 for s in range(4)]
+            chapter["scenes"] = [{**SCENE, "narration": "uma " * k} for k in sizes]
+
+    result = validate(analyzed, fill)
+
+    assert result["valid"], result["errors"]
+    assert result["duration_seconds"] == pytest.approx(seconds, abs=1)
+    length = [w for w in result["warnings"] if "segundos" in w]
+    assert len(length) == (message is not None)
+    assert not message or message in length[0]
 
 
 def test_output_folder_name_cannot_hide_or_escape(output_folder):
@@ -354,7 +442,7 @@ def test_secrets_in_code_never_reach_the_video(monkeypatch):
             for step in data["flows"][0]["steps"]
         ]
         data["data"] = [{**FACT, "evidence": [{**EVIDENCE[0], "end_line": 1}]}]
-        data["how_to_change"] = data["uses"] = data["data"]
+        data["uses"] = data["how_to_change"] = data["data"]
         for failure in data["failures"]:
             failure["effect"] = data["data"][0]
         analysis = Analysis.model_validate(data)
@@ -363,8 +451,9 @@ def test_secrets_in_code_never_reach_the_video(monkeypatch):
 
         result = validate(
             project.project_id,
-            lambda d: first_scene(d).update(
-                code={"path": "main.py", "start_line": 1, "end_line": 1}
+            lambda d: show(
+                first_scene(d),
+                code={"path": "main.py", "start_line": 1, "end_line": 1, "focus": [1]},
             ),
         )
     finally:
@@ -385,3 +474,315 @@ def test_failed_write_keeps_the_previous_file(output_folder, monkeypatch):
 
     assert path.read_text(encoding="utf-8") == "antigo"
     assert [p.name for p in path.parent.iterdir()] == ["a.txt"]
+
+
+def short(change=None):
+    data = {
+        "mode": "short",
+        "title": "O projeto em um minuto",
+        "chapters": [
+            {"topic": topic, "title": topic, "scenes": [copy.deepcopy(SCENE)]}
+            for topic in ("project", "overview", "flow", "decision")
+        ],
+    }
+    if change:
+        change(data)
+    return Script.model_validate(data)
+
+
+def test_both_modes_live_in_the_same_page(analyzed):
+    full = validate(analyzed)
+    result = script.validate_script(analyzed, short())
+
+    assert result["valid"], result["errors"]
+    assert result["saved_to"] == full["saved_to"]
+    board = player.extract(Path(result["saved_to"]).read_text(encoding="utf-8"))
+    # o curto abre primeiro, seja qual for a ordem em que foram feitos
+    assert [v["mode"] for v in board["videos"]] == ["short", "full"]
+
+
+def test_checking_the_analysis_again_drops_the_old_videos(analyzed):
+    script.validate_script(analyzed, short())
+
+    result = architecture.validate_analysis(analyzed, Analysis.model_validate(ANALYSIS))
+
+    board = player.extract(Path(result["saved_to"]).read_text(encoding="utf-8"))
+    assert board["videos"] == []
+
+
+def test_short_mode_refuses_topics_of_the_full_one(analyzed):
+    result = script.validate_script(
+        analyzed, short(lambda d: d["chapters"][3].update(topic="risk"))
+    )
+
+    assert "não tem topic: risk" in result["errors"][0]
+
+
+def test_the_project_is_presented_without_code(analyzed):
+    code = {"path": "main.py", "start_line": 1, "end_line": 2, "focus": [1]}
+
+    result = script.validate_script(
+        analyzed, short(lambda d: show(d["chapters"][0]["scenes"][0], code=code))
+    )
+
+    assert "sem código" in result["errors"][0]
+
+
+TABLE = {"type": "table", "title": "user", "columns": ["id", "email"]}
+
+
+@pytest.mark.parametrize(
+    ("panel", "items", "message"),
+    [
+        ({"type": "picture", "id": "img1"}, 0, "Disponíveis: nenhuma"),
+        ({"type": "tree", "paths": ["main.py", "web/"]}, 2, "na árvore: web/"),
+        ({"type": "tree", "paths": ["main.py"], "focus": ["x"]}, 1, "focus precisa"),
+        ({**TABLE, "rows": [["1"]]}, 1, "1 células para 2 colunas"),
+    ],
+)
+def test_panels_cannot_show_what_does_not_exist(analyzed, panel, items, message):
+    result = script.validate_script(
+        analyzed, short(lambda d: show(first_scene(d), items, panel=panel))
+    )
+
+    assert message in result["errors"][0]
+
+
+@pytest.mark.parametrize(
+    ("panel", "items"),
+    [
+        ({"type": "tree", "paths": ["main.py"], "focus": ["main.py"]}, 1),
+        ({**TABLE, "rows": [["1", "a@b.c"]]}, 1),
+        ({"type": "terminal", "lines": ["$ uv run main.py", "oi"]}, 2),
+        ({"type": "number", "value": "46", "label": "lugares no mapa"}, 0),
+        ({"type": "request", "method": "GET", "path": "/users", "status": 200}, 2),
+        ({"type": "request", "method": "GET", "path": "/users"}, 1),
+    ],
+)
+def test_panels_reach_the_page(analyzed, panel, items):
+    result = script.validate_script(
+        analyzed, short(lambda d: show(first_scene(d), items, panel=panel))
+    )
+
+    assert result["valid"], result["errors"]
+    board = player.extract(Path(result["saved_to"]).read_text(encoding="utf-8"))
+    shown = board["videos"][0]["chapters"][1]["scenes"][0]["panel"]
+    assert shown == shown | panel
+
+
+def test_a_repository_without_pictures_never_hears_about_them(analyzed):
+    result = script.prepare_script(analyzed)
+
+    assert result["pictures"] == []
+    assert "view_picture" not in result["instructions"]
+
+
+def test_opening_that_hides_the_project_is_warned(analyzed):
+    result = script.validate_script(analyzed, short())
+
+    assert any("não cita o projeto (projeto)" in w for w in result["warnings"])
+
+
+def test_unknown_route_is_told_without_blaming_a_prefix(analyzed, monkeypatch):
+    monkeypatch.setattr(script.symbols, "routes_of", lambda _: [("GET", "/")])
+    panel = {"type": "request", "method": "GET", "path": "/api/users"}
+
+    result = script.validate_script(
+        analyzed, short(lambda d: show(first_scene(d), panel=panel))
+    )
+
+    [warning] = [w for w in result["warnings"] if "/api/users" in w]
+    assert "prefixo é montado em outro arquivo" in warning
+
+
+@pytest.mark.parametrize(("letters", "accepted"), [(250, True), (251, False)])
+def test_code_that_does_not_fit_the_screen_is_refused(analyzed, letters, accepted):
+    project = repository.get_project(analyzed)
+    # 14 linhas; a primeira quebra em duas ou em três
+    text = "\n".join(["x" * letters, *["y = 1"] * 13])
+    (project.path / "main.py").write_text(text, encoding="utf-8")
+    del project.cache["inventory"]
+    mapping.read_file(analyzed, "main.py")
+    code = {"path": "main.py", "start_line": 1, "end_line": 14, "focus": [2]}
+
+    result = validate(analyzed, lambda d: show(first_scene(d), code=code))
+
+    assert result["valid"] == accepted, result["errors"]
+    assert accepted or "ocupa 16 linhas na tela e cabem 15" in result["errors"][0]
+
+
+def arrow(source, target):
+    return {"source": source, "target": target, "label": "usuário"}
+
+
+@pytest.fixture
+def chain_id(project_id):
+    """Uma análise com as peças em fila: a > b > c > d > e."""
+    data = copy.deepcopy(ANALYSIS)
+    data["components"] = [
+        {**data["components"][0], "id": key, "name": f"Peça {key}"} for key in "abcde"
+    ]
+    data["connections"] = [
+        {**data["connections"][0], "source": source, "target": target}
+        for source, target in pairwise("abcde")
+    ]
+    data["flows"][0]["steps"] = [
+        {**step, "component": "a"} for step in data["flows"][0]["steps"]
+    ]
+    mapping.read_file(project_id, "main.py")
+    checked = architecture.validate_analysis(project_id, Analysis.model_validate(data))
+    assert checked["valid"], checked["errors"]
+    return project_id
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "accepted"),
+    [
+        ("a", "b", True),
+        ("a", "d", True),
+        ("d", "a", True),
+        ("a", "e", False),
+        ("a", "a", False),
+    ],
+)
+def test_arrow_can_sum_up_a_short_path(chain_id, source, target, accepted):
+    def set_arrow(data):
+        for chapter in data["chapters"]:
+            chapter["scenes"][0]["highlight"] = []
+            show(chapter["scenes"][0], arrows=[arrow(source, target)])
+
+    result = validate(chain_id, set_arrow)
+
+    assert result["valid"] == accepted, result["errors"]
+    assert accepted or f"não liga {source} a {target}" in result["errors"][0]
+
+
+def test_arrow_cannot_mix_directions(analyzed):
+    project = repository.get_project(analyzed)
+    links = project.cache["analysis"].connections
+    # mail > db: de api a mail só se chega indo e depois voltando
+    links.append(links[0].model_copy(update={"source": "mail"}))
+
+    result = validate(
+        analyzed, lambda d: show(first_scene(d), arrows=[arrow("api", "mail")])
+    )
+
+    assert "não liga api a mail" in result["errors"][0]
+
+
+def test_loose_piece_is_refused(analyzed):
+    result = validate(
+        analyzed,
+        lambda d: show(first_scene(d), highlight=["mail"], arrows=[arrow("api", "db")]),
+    )
+
+    assert "peças sem seta: mail" in result["errors"][0]
+
+
+def test_arrows_are_only_for_the_diagram(analyzed):
+    panel = {**TABLE, "rows": [["1", "a@b.c"]]}
+
+    result = validate(
+        analyzed,
+        lambda d: show(first_scene(d), arrows=[arrow("api", "db")], panel=panel),
+    )
+
+    assert "arrows só aparecem no diagrama" in result["errors"][0]
+
+
+@pytest.mark.parametrize(
+    ("narration", "message"),
+    [
+        (
+            "A API recebe e depois ela grava tudo.",
+            "esperadas na narration: [1] [2] [3]",
+        ),
+        ("[1] A API recebe, [2] grava, [3] e avisa [4] quem pediu isso.", "2 itens"),
+        ("[2] A API recebe e [1] grava, [3] e avisa quem pediu.", "vieram 2, 1"),
+        ("[1] A API recebe, [2] grava e avisa quem pediu. [3]", "antes do trecho"),
+        ("[1] A API recebe, [2] grava, [3] e avisa [quem] pediu.", "colchetes"),
+        ("[3] A API recebe, [1] grava, [2] e [1] avisa quem pediu.", None),
+    ],
+)
+def test_every_item_has_its_mark_in_the_narration(analyzed, narration, message):
+    panel = {**TABLE, "rows": [["1", "a@b.c"], ["2", "d@e.f"]]}
+
+    result = validate(
+        analyzed,
+        lambda d: first_scene(d).update(
+            panel=panel, bullets=["avisa"], narration=narration
+        ),
+    )
+
+    assert result["valid"] == (message is None), result["errors"]
+    assert message is None or message in result["errors"][0]
+
+
+def test_marks_leave_the_narration_and_keep_their_place():
+    text, marks = storyboard.split_marks("[1][2] Pago [1], vira enviado.[3] Chega já")
+
+    assert text == "Pago, vira enviado. Chega já"
+    assert marks == [(1, 0), (2, 0), (1, 1), (3, 3)]
+
+
+@pytest.mark.parametrize(
+    ("narration", "warned"),
+    [
+        ("[1] " + "uma " * 25, True),
+        # repetir a marca do item aceso não muda a tela
+        ("[1] " + "uma " * 12 + "[1] " + "uma " * 13, True),
+        ("[1] " + "uma " * 12 + "[2] " + "uma " * 13, False),
+    ],
+)
+def test_still_screen_is_warned(analyzed, narration, warned):
+    rows = [["1", "a"], ["2", "b"]][: 1 + ("[2]" in narration)]
+
+    result = validate(
+        analyzed,
+        lambda d: first_scene(d).update(
+            panel={**TABLE, "rows": rows}, narration=narration
+        ),
+    )
+
+    assert result["valid"], result["errors"]
+    assert any("Tela parada" in w for w in result["warnings"]) == warned
+
+
+def test_piece_the_narration_never_names_is_warned(analyzed):
+    result = validate(
+        analyzed, lambda d: show(first_scene(d), arrows=[arrow("api", "db")])
+    )
+
+    assert [w for w in result["warnings"] if "nunca cita: DB." in w]
+
+
+def test_picture_is_shown_only_once(analyzed, monkeypatch):
+    picture = SimpleNamespace(id="img1")
+    monkeypatch.setattr(script.pictures, "pictures_of", lambda _: [picture])
+    panel = {"type": "picture", "id": "img1"}
+
+    def twice(data):
+        for n in (0, -1):
+            data["chapters"][n]["scenes"][0].update(panel=panel)
+
+    result = validate(analyzed, twice)
+
+    assert "a imagem img1 já apareceu" in result["errors"][0]
+
+
+def test_long_keyword_is_refused():
+    with pytest.raises(ValueError, match="bullets"):
+        short(lambda d: d["chapters"][1]["scenes"][0].update(bullets=["a" * 33]))
+
+
+@pytest.mark.parametrize(
+    ("narration", "spoken"),
+    [
+        ("A chave fica em [1] .env aqui.", "A chave fica em .env aqui."),
+        ('Ela pergunta: "[1] já foi pago?"', 'Ela pergunta: "já foi pago?"'),
+        ("Guarda ([1] só o número) e segue.", "Guarda (só o número) e segue."),
+        ("O pedido [1], já pago [2].", "O pedido, já pago."),
+    ],
+)
+def test_marks_do_not_change_the_punctuation(narration, spoken):
+    assert storyboard.split_marks(narration)[0] == spoken

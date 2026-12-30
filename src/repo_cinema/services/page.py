@@ -17,7 +17,7 @@ def save(project: Project) -> Path:
         for video in videos.values()
         for chapter in video["chapters"]
         for scene in chapter["scenes"]
-        if (scene.get("panel") or {}).get("type") == "picture"
+        if scene["panel"] and scene["panel"]["type"] == "picture"
     }
     board = {
         "name": project.name,

@@ -7,7 +7,7 @@ O diagrama mostra o que o código mostra. As práticas abaixo dizem como desenha
 | Vista | O que tem |
 |---|---|
 | Arquitetura completa | Todas as peças. É a que abre |
-| Visão geral | Quem usa, o sistema como uma peça só e os serviços de fora. As setas dizem o que passa, não o protocolo |
+| Visão geral | Quem usa, o sistema como uma peça só e os serviços de fora. As setas dizem o que passa, não o protocolo, com o texto inteiro |
 | Fluxo | Só as peças de um caminho |
 
 A visão geral é montada da mesma análise. Sem pessoa nem serviço externo, ela não aparece.

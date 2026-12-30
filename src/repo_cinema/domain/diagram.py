@@ -17,6 +17,9 @@ MIN_USES_TO_SUGGEST = 3
 # um diagrama grande sem grupos vira um emaranhado
 MIN_COMPONENTS_WITH_GROUPS = 7
 
+# na visão geral o texto da seta aparece inteiro: longo, ele ocupa várias linhas
+MAX_OVERVIEW_DATA = 45
+
 # guardam ou transportam dados: alguém precisa falar com elas no lugar da pessoa
 _HIDDEN_FROM_PEOPLE = ("database", "cache", "queue", "job")
 
@@ -161,6 +164,19 @@ def _design_warnings(analysis: Analysis) -> list[str]:
         warnings.append(
             f"Pessoa ligada direto a uma peça interna: {', '.join(direct)}. Mostre a "
             "tela, o comando ou o serviço por onde ela passa"
+        )
+
+    around = {c.id for c in analysis.components if not _inside(c)}
+    wordy = [
+        f"connections[{n}]"
+        for n, c in enumerate(analysis.connections)
+        if len(c.data) > MAX_OVERVIEW_DATA
+        and not around.isdisjoint((c.source, c.target))
+    ]
+    if wordy:
+        warnings.append(
+            f"data longo para a visão geral: {', '.join(wordy)}. Diga o que passa em "
+            f"até {MAX_OVERVIEW_DATA} letras"
         )
 
     inside = [c for c in analysis.components if _inside(c)]

@@ -85,7 +85,7 @@ peça roda; vazio em biblioteca, que roda onde for usada. technology: com o que 
 - diga na responsibility se a peça guarda o dado original ou uma cópia que pode ser \
 refeita (cache, índice de busca), e de onde a cópia vem;
 - a visão geral sai sozinha de pessoas, sistema e serviços externos: o data dessas \
-setas precisa fazer sentido para quem não programa ("pedido de pagamento").
+setas precisa fazer sentido para quem não programa ("pedido de pagamento"), em até 45 letras.
 """
 
 

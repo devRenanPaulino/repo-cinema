@@ -12,6 +12,7 @@ else {
   console.log(JSON.stringify({
     context: context && {nodes: context.nodes.map(n => n.id), edges: context.edges},
     nodes: plan.nodes.map(({node, x, y, w, h}) => ({id: node.id, x, y, w, h})),
+    wires: plan.edges.map(({edge, points, at, lines, labelWidth}) => ({i: edge.i, points, at, lines, labelWidth})),
     edges: data.edges, frames: plan.frames, groups: plan.groups, caption: plan.caption, size: [plan.width, plan.height],
     mermaid: Diagram.toMermaid(data), drawio: Diagram.toDrawio(plan), excalidraw: Diagram.toExcalidraw(plan),
   }));

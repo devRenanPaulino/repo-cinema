@@ -220,3 +220,15 @@ def test_report_tells_messages_and_technology():
 
     assert "serviço, FastAPI" in text
     assert "AMQP (assíncrono)" in text
+
+
+@pytest.mark.parametrize(
+    ("target", "size", "told"),
+    [("mail", 46, True), ("mail", 45, False), ("db", 46, False)],
+)
+def test_long_text_is_told_where_the_overview_shows_it(target, size, told):
+    talk = {**link("api", target, "HTTP"), "data": "a" * size}
+
+    warnings = check([talk]).warnings
+
+    assert any("data longo" in w and "connections[0]" in w for w in warnings) is told

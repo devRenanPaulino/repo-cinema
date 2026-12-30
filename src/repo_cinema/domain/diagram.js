@@ -73,11 +73,10 @@ function context(board) {
   const found = prepare({components: [...around, system], connections});
   for (const e of found.edges) {
     // muita coisa passa entre as mesmas pontas: a seta diz a primeira, e o painel diz todas
-    const more = e.labels.length > 1 ? ` e mais ${e.labels.length - 1}` : "";
     e.full = e.labels.join(", ");
-    e.label = clip(e.labels[0] ?? "", 12, 500, 160 - textWidth(more, 12, 500)) + more;
+    e.label = (e.labels[0] ?? "") + (e.labels.length > 1 ? ` e mais ${e.labels.length - 1}` : "");
   }
-  return found;
+  return {...found, around: true};
 }
 
 // o recorte de um fluxo: só as peças dele e as setas entre elas
@@ -212,7 +211,7 @@ function route(data, {rows, at}) {
   const wires = data.edges.map(edge => {
     const a = at.get(edge.from), b = at.get(edge.to);
     const label = clip(edge.label, 12, 500, 168), labelWidth = label ? textWidth(label, 12, 500) + 14 : 0;
-    const wire = {edge, label, labelWidth, parts: []};
+    const wire = {edge, label, lines: [label], labelWidth, parts: []};
     if (a.row === b.row && Math.abs(Math.abs(a.x - b.x) - NW - GAPX) < 1 && labelWidth <= GAPX - 14
         && !data.edges.some(e => e.i < edge.i && (e.from === edge.to && e.to === edge.from || e.from === edge.from && e.to === edge.to))) {
       wire.side = Math.sign(b.x - a.x);
@@ -332,8 +331,71 @@ function route(data, {rows, at}) {
   };
 }
 
+// quebra só entre palavras: na visão geral, o texto da seta aparece inteiro
+function wrapLabel(text) {
+  const lines = [];
+  for (const word of text.split(" ")) {
+    const longer = lines.length ? `${lines.at(-1)} ${word}` : word;
+    if (lines.length && textWidth(longer, 12, 500) <= 190) lines[lines.length - 1] = longer;
+    else lines.push(word);
+  }
+  return lines;
+}
+
+// a visão geral: pessoas à esquerda, o sistema no meio e os serviços à direita.
+// cada seta tem uma faixa só dela, então nenhum texto fica sobre outra seta
+function surround(data) {
+  const SPACE = 22, STRIP = 16;
+  const wires = data.edges.map(edge => {
+    const lines = edge.label ? wrapLabel(edge.label) : [];
+    return {edge, label: edge.label, lines, labelWidth: Math.max(0, ...lines.map(line => textWidth(line, 12, 500) + 14)), tall: Math.max(34, lines.length * 15 + 18)};
+  });
+  const direct = wires.filter(w => w.edge.from === SYSTEM || w.edge.to === SYSTEM), detours = wires.filter(w => !direct.includes(w));
+  const column = kind => {
+    let y = 0;
+    const items = data.nodes.filter(n => n.id !== SYSTEM && (n.kind === "person") === (kind === "person")).map(node => {
+      const own = wires.filter(w => w.edge.from === node.id || w.edge.to === node.id), sum = own.reduce((s, w) => s + w.tall, 0);
+      const item = {node, own, y, h: Math.max(NH, sum), sum};
+      y += item.h + SPACE;
+      return item;
+    });
+    const mine = direct.filter(w => items.some(i => i.own.includes(w)));
+    return {items, h: Math.max(0, y - SPACE), gap: Math.max(110, ...mine.map(w => w.labelWidth + 72))};
+  };
+  const people = column("person"), outside = column("external");
+  const strips = detours.length ? detours.length * STRIP + 8 : 0, h = Math.max(NH, people.h, outside.h);
+  const middle = PAD + (people.items.length ? NW + strips + people.gap : 0), right = middle + NW + outside.gap + strips;
+  const nodes = [{node: data.nodes.find(n => n.id === SYSTEM), x: middle, y: PAD, w: NW, h}], ends = new Map();
+  for (const [side, x, edge] of [[people, PAD, PAD + NW], [outside, right, right]]) for (const item of side.items) {
+    const top = PAD + (h - side.h) / 2 + item.y;
+    nodes.push({node: item.node, x, y: top, w: NW, h: item.h});
+    let y = top + (item.h - item.sum) / 2;
+    for (const w of item.own) {
+      ends.set(`${w.edge.i} ${item.node.id}`, [edge, y + w.tall / 2]);
+      y += w.tall;
+    }
+  }
+  let low = PAD + h + 8;
+  const edges = wires.map(w => {
+    const at = id => ends.get(`${w.edge.i} ${id}`), {from, to} = w.edge, n = detours.indexOf(w);
+    if (n < 0) {
+      const [x, y] = at(from === SYSTEM ? to : from), wall = [x < middle ? middle : middle + NW, y];
+      const inner = x < middle ? [x + strips, middle] : [middle + NW, x - strips];
+      return {...w, points: from === SYSTEM ? [wall, [x, y]] : [[x, y], wall], at: [(inner[0] + inner[1]) / 2, y]};
+    }
+    // não passa pelo sistema: dá a volta por baixo
+    const y = low + w.tall / 2, a = at(from), b = at(to);
+    low += w.tall;
+    const turn = ([x], shift) => x < middle ? x + 12 + n * STRIP + shift : x - 12 - n * STRIP - shift;
+    const p = turn(a, 0), q = turn(b, a[0] === b[0] ? STRIP / 2 : 0);
+    return {...w, points: [a, [p, a[1]], [p, y], [q, y], [q, b[1]], b], at: [(p + q) / 2, y]};
+  });
+  return {nodes, edges, frames: [], groups: [], width: (outside.items.length ? right + NW : middle + NW) + PAD, height: (detours.length ? low : PAD + h) + PAD};
+}
+
 // testa várias larguras e fica com a que aparece maior no espaço que há
 function layout(data, width, height) {
+  if (data.around) return surround(data);
   let best = null;
   const widest = Math.max(...data.bands.map(b => b.ids.length));
   for (let columns = Math.min(2, widest); columns <= Math.min(widest, 7); columns++) {
@@ -412,9 +474,11 @@ function paint(plan, theme) {
     // a ponta também muda: a cor sozinha some na impressão e para quem não a distingue
     svg("path", {...(e.edge.async ? {d: "M-10 -6L0 0L-10 6", fill: "none", stroke: tint, "stroke-width": 1.8} : {d: "M-9 -5L0 0L-9 5z", fill: tint}), transform: `translate(${x} ${y}) rotate(${angle})`}, g);
     if (!e.label) continue;
-    const tag = svg("g", {class: "tag-of", "data-edge": e.edge.i}, labels);
-    svg("rect", {x: e.at[0] - e.labelWidth / 2, y: e.at[1] - 9.5, width: e.labelWidth, height: 19, rx: 6, fill: t.back, "fill-opacity": .94}, tag);
-    svg("text", {x: e.at[0], y: e.at[1] + 4, fill: t.label, "font-size": 12, "font-weight": 500, "text-anchor": "middle"}, tag).textContent = e.label;
+    const tag = svg("g", {class: "tag-of", "data-edge": e.edge.i}, labels), tall = e.lines.length * 15 + 4;
+    svg("rect", {x: e.at[0] - e.labelWidth / 2, y: e.at[1] - tall / 2, width: e.labelWidth, height: tall, rx: 6, fill: t.back, "fill-opacity": .94}, tag);
+    e.lines.forEach((line, i) => {
+      svg("text", {x: e.at[0], y: e.at[1] + 4 + (i - (e.lines.length - 1) / 2) * 15, fill: t.label, "font-size": 12, "font-weight": 500, "text-anchor": "middle"}, tag).textContent = line;
+    });
     svg("title", {}, tag).textContent = e.edge.full ?? e.edge.details.join("; ");
   }
   for (const {node, x, y, w, h} of plan.nodes) {
@@ -436,7 +500,7 @@ function paint(plan, theme) {
 }
 
 /* ---------- levar para outros programas ---------- */
-const xml = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
+const xml = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/\n/g, "&#10;");
 
 function toMermaid(data) {
   const safe = text => text.replace(/[\[\]{}()|"<>`\n\r;#]/g, " ").replace(/\s+/g, " ").trim();
@@ -506,7 +570,7 @@ function toDrawio(plan) {
   };
   for (const e of plan.edges) {
     const inner = e.points.slice(1, -1).map(p => `<mxPoint x="${p[0]}" y="${p[1]}"/>`).join("");
-    cells.push(`<mxCell id="e${e.edge.i}" value="${xml(e.edge.label)}" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=0;fontSize=12;${e.edge.async ? "endArrow=open;endSize=9;" : ""}strokeColor=${e.edge.async ? t.message : t.line};fontColor=${t.label};labelBackgroundColor=#ffffff;${e.edge.dashed ? "dashed=1;" : ""}${spot(e.edge.from, e.points[0], "exit")}${spot(e.edge.to, e.points.at(-1), "entry")}" edge="1" parent="1" source="n_${xml(e.edge.from)}" target="n_${xml(e.edge.to)}"><mxGeometry x="${along(e)}" relative="1" as="geometry"><Array as="points">${inner}</Array></mxGeometry></mxCell>`);
+    cells.push(`<mxCell id="e${e.edge.i}" value="${xml(e.lines.length > 1 ? e.lines.join("\n") : e.edge.label)}" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=0;fontSize=12;${e.edge.async ? "endArrow=open;endSize=9;" : ""}strokeColor=${e.edge.async ? t.message : t.line};fontColor=${t.label};labelBackgroundColor=#ffffff;${e.edge.dashed ? "dashed=1;" : ""}${spot(e.edge.from, e.points[0], "exit")}${spot(e.edge.to, e.points.at(-1), "entry")}" edge="1" parent="1" source="n_${xml(e.edge.from)}" target="n_${xml(e.edge.to)}"><mxGeometry x="${along(e)}" relative="1" as="geometry"><Array as="points">${inner}</Array></mxGeometry></mxCell>`);
   }
   if (plan.caption) {
     const {title, lines, x, y} = plan.caption, width = plan.width - 32;
@@ -564,8 +628,9 @@ function toExcalidraw(plan) {
     cards.get(e.edge.to).boundElements.push({type: "arrow", id});
     if (!e.label) continue;
     // solto, e não preso à seta: preso, o Excalidraw o moveria para o meio do caminho
-    const back = base(`${id}_b`, "rectangle", e.at[0] - e.labelWidth / 2, e.at[1] - 9, e.labelWidth, 18, {strokeColor: "transparent", backgroundColor: "#ffffff"});
-    write(`${id}_t`, e.label, e.at[0] - e.labelWidth / 2 + 5, e.at[1] - 8, e.labelWidth - 10, 16, 13, {strokeColor: t.label});
+    const tall = e.lines.length * 16;
+    const back = base(`${id}_b`, "rectangle", e.at[0] - e.labelWidth / 2, e.at[1] - tall / 2 - 1, e.labelWidth, tall + 2, {strokeColor: "transparent", backgroundColor: "#ffffff"});
+    write(`${id}_t`, e.lines.join("\n"), e.at[0] - e.labelWidth / 2 + 5, e.at[1] - tall / 2, e.labelWidth - 10, tall, 13, {strokeColor: t.label});
     back.groupIds = elements.at(-1).groupIds = [`${id}_l`];
   }
   if (plan.caption) {

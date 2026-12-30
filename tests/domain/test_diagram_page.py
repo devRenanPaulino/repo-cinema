@@ -1,5 +1,6 @@
 """O desenho: visão geral, mensagens, fronteiras e o que cada exportação leva."""
 
+import itertools
 import json
 import re
 import shutil
@@ -198,15 +199,73 @@ def test_exports_carry_messages_frames_and_caption(tmp_path, view):
         assert "PostgreSQL" in found["mermaid"]
 
 
+OUTSIDE = {
+    **BOARD,
+    "components": [
+        *BOARD["components"],
+        piece("bia", "person"),
+        piece("sala", "external"),
+        piece("nuvem", "external"),
+    ],
+    "connections": [
+        arrow("ana", "web", data="desenho, textos e imagem do desenho em edição"),
+        arrow("bia", "web", data="link da sala"),
+        arrow("web", "ana", data="desenho atualizado das outras pessoas da sala"),
+        arrow("web", "sala", data="mudanças cifradas e cursores de cada pessoa"),
+        arrow("sala", "web", data="mudanças cifradas de quem está na sala"),
+        arrow("web", "nuvem", data="desenho cifrado para continuar em outra hora"),
+        arrow("web", "nuvem", data="imagens"),
+        arrow("api", "mail", data="palavra " * 14 + "fim"),
+    ],
+}
+AROUND = [
+    arrow("ana", "mail", data="mensagem escrita direto pela pessoa no serviço"),
+    arrow("nuvem", "bia", data="aviso que não passa pelo sistema"),
+]
+
+
+def boxes(found):
+    for wire in found["wires"]:
+        half, tall = wire["labelWidth"] / 2, (len(wire["lines"]) * 15 + 4) / 2
+        x, y = wire["at"]
+        yield wire["i"], (x - half, y - tall, x + half, y + tall)
+
+
+def meet(a, b):
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
 @needs_node
-def test_overview_arrow_stays_short_and_keeps_everything_in_the_panel(tmp_path):
-    long = "pedido com endereço, itens, cupom e forma de pagamento escolhida"
-    links = [arrow("web", "mail", data=text) for text in (long, "aviso", "recibo")]
+@pytest.mark.parametrize("more", [[], AROUND])
+def test_overview_arrows_show_the_whole_text_over_nothing(tmp_path, more):
+    board = {**OUTSIDE, "connections": [*OUTSIDE["connections"], *more]}
 
-    found = draw(tmp_path, {**BOARD, "connections": links}, "context")
+    found = draw(tmp_path, board, "context")
 
-    [edge] = found["edges"]
-    assert edge["label"].endswith("… e mais 2")
-    assert len(edge["label"]) < 30
-    assert edge["full"] == f"{long}, aviso, recibo"
-    assert long not in found["drawio"]
+    labels = {e["i"]: e["label"] for e in found["edges"]}
+    assert {w["i"]: " ".join(w["lines"]) for w in found["wires"]} == labels
+    assert not any("…" in text for text in labels.values())
+    assert "desenho cifrado para continuar em outra hora e mais 1" in labels.values()
+
+    cards = [(n["x"], n["y"], n["x"] + n["w"], n["y"] + n["h"]) for n in found["nodes"]]
+    lines = [
+        (w["i"], (min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])))
+        for w in found["wires"]
+        for a, b in itertools.pairwise(w["points"])
+    ]
+    texts = list(boxes(found))
+    for i, box in texts:
+        assert not any(meet(box, card) for card in cards)
+        assert not any(meet(box, line) for j, line in lines if j != i)
+        assert not any(meet(box, other) for j, other in texts if j != i)
+    width, height = found["size"]
+    assert all(b[2] <= width and b[3] <= height for b in cards)
+
+
+@needs_node
+def test_overview_panel_keeps_everything(tmp_path):
+    found = draw(tmp_path, OUTSIDE, "context")
+
+    assert "desenho cifrado para continuar em outra hora, imagens" in [
+        e["full"] for e in found["edges"]
+    ]

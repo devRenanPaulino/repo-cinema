@@ -2,21 +2,16 @@
 
 import re
 
-from repo_cinema.domain.analysis import Analysis
 from repo_cinema.domain.script import Scene, Script
 
 # fala calma em português; o áudio vai substituir esta estimativa
 WORDS_PER_SECOND = 2.4
 MIN_SCENE_SECONDS = 4.0
 MAX_CAPTION_WORDS = 12
+MIN_CAPTION_WORDS = 4
 
 
-def build(
-    name: str,
-    analysis: Analysis,
-    script: Script,
-    code: dict[tuple[int, int], dict],
-) -> dict:
+def build(script: Script, code: dict[tuple[int, int], dict]) -> dict:
     """code: (capítulo, cena) -> trecho real do arquivo."""
     start = 0.0
     chapters = []
@@ -32,18 +27,31 @@ def build(
         )
 
     return {
-        "name": name,
+        "mode": script.mode,
         "title": script.title,
         "duration": start,
-        "components": [
-            {"id": c.id, "name": c.name, "kind": c.kind} for c in analysis.components
-        ],
-        "connections": [
-            {"source": c.source, "target": c.target, "protocol": c.protocol}
-            for c in analysis.connections
-        ],
         "chapters": chapters,
     }
+
+
+def split_marks(narration: str) -> tuple[str, list[tuple[int, int]]]:
+    """Separa a fala das marcas: cada uma vira (item, palavras faladas antes dela)."""
+    # "pago [2], vira": a vírgula fica com a palavra
+    text = re.sub(r"\s*((?:\[\d+\]\s*)+)([,.;:!?]+)(?!\w)", r"\2 \1", narration)
+    # "([1] só": o que abre fica com a palavra seguinte
+    text = re.sub(r"([\"'“‘(]+)((?:\[\d+\]\s*)+)(?=\w)", r"\2\1", text)
+    words: list[str] = []
+    marks = []
+    for n, piece in enumerate(re.split(r"\[(\d+)\]", text)):
+        if n % 2:
+            marks.append((int(piece), len(words)))
+        else:
+            words += piece.split()
+    return " ".join(words), marks
+
+
+def seconds_of(words: int) -> float:
+    return round(max(MIN_SCENE_SECONDS, words / WORDS_PER_SECOND), 1)
 
 
 def captions(narration: str) -> list[str]:
@@ -54,34 +62,56 @@ def captions(narration: str) -> list[str]:
         words = sentence.split()
         if not words:
             continue
-        # pedaços de tamanho parecido: evita sobrar uma palavra sozinha
-        count = -(-len(words) // MAX_CAPTION_WORDS)
-        size = -(-len(words) // count)
-        parts += [" ".join(words[i : i + size]) for i in range(0, len(words), size)]
+        while len(words) > MAX_CAPTION_WORDS:
+            # pedaços de tamanho parecido: evita sobrar uma palavra sozinha
+            size = -(-len(words) // -(-len(words) // MAX_CAPTION_WORDS))
+            # na vírgula mais próxima, a voz faz a pausa no lugar certo
+            last = min(MAX_CAPTION_WORDS, len(words) - MIN_CAPTION_WORDS)
+            commas = [
+                n
+                for n in range(MIN_CAPTION_WORDS, last + 1)
+                if words[n - 1].endswith(",")
+            ]
+            cut = min(commas, key=lambda n: abs(n - size), default=size)
+            parts.append(" ".join(words[:cut]))
+            words = words[cut:]
+        parts.append(" ".join(words))
 
     return parts
 
 
 def _scene(scene: Scene, start: float, code: dict | None) -> dict:
-    total_words = len(scene.narration.split())
-    duration = round(max(MIN_SCENE_SECONDS, total_words / WORDS_PER_SECOND), 1)
+    narration, marks = split_marks(scene.narration)
+    total_words = len(narration.split())
+    duration = seconds_of(total_words)
 
     timed = []
     spoken = 0
-    for text in captions(scene.narration):
+    for text in captions(narration):
         begin = start + duration * spoken / total_words
         spoken += len(text.split())
         end = start + duration * spoken / total_words
         timed.append({"text": text, "start": round(begin, 1), "end": round(end, 1)})
 
+    # [posição na lista, segundo da cena]; os bullets são numerados depois da tela
+    on_screen = scene.screen_items()
+    cues: dict[str, list] = {"screen": [], "bullets": []}
+    for item, before in marks:
+        group, first = (
+            ("screen", 1) if item <= on_screen else ("bullets", on_screen + 1)
+        )
+        cues[group].append([item - first, round(duration * before / total_words, 2)])
+
     return {
         "title": scene.title,
         "start": start,
         "duration": duration,
-        "narration": scene.narration,
+        "narration": narration,
         "captions": timed,
+        "cues": cues,
         "highlight": scene.highlight,
         "arrows": [arrow.model_dump() for arrow in scene.arrows],
         "bullets": scene.bullets,
         "code": code,
+        "panel": scene.panel.model_dump() if scene.panel else None,
     }

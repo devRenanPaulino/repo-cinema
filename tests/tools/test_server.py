@@ -1,8 +1,11 @@
 import asyncio
+import base64
+import struct
 
+import pytest
 from mcp import Client
 
-from repo_cinema import server
+from repo_cinema import prompts, server
 from repo_cinema.server import mcp
 from repo_cinema.services import repository
 
@@ -33,6 +36,7 @@ def test_server_exposes_the_tools():
         "validate_analysis",
         "prepare_script",
         "validate_script",
+        "view_picture",
     }
 
 
@@ -106,3 +110,44 @@ def test_server_offers_the_architecture_prompt():
     assert "https://github.com/dono/projeto" in text
     assert "validate_analysis" in text
     assert "validate_script" in text
+    assert "view_picture" in text
+
+
+def test_view_picture_returns_the_image(monkeypatch):
+    size = struct.pack(">II", 800, 600)
+    data = b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + size
+
+    def fake_clone(url, destination, timeout=120):
+        (destination / "README.md").write_text("![Tela](a.png)", encoding="utf-8")
+        (destination / "a.png").write_bytes(data)
+
+    monkeypatch.setattr(repository, "clone_repository", fake_clone)
+    project_id = call(
+        "open_repository", {"url": "https://github.com/dono/projeto"}
+    ).structured_content["project_id"]
+
+    seen = call("view_picture", {"project_id": project_id, "picture_id": "img1"})
+    missing = call("view_picture", {"project_id": project_id, "picture_id": "img2"})
+    call("close_repository", {"project_id": project_id})
+
+    assert seen.content[0].type == "image"
+    assert base64.b64decode(seen.content[0].data) == data
+    assert missing.is_error
+
+
+@pytest.mark.parametrize(
+    ("video", "short", "full"),
+    [
+        ("short", 1, 0),
+        ("full", 0, 1),
+        ("Completo", 0, 1),
+        ("both", 1, 1),
+        ("none", 0, 0),
+        ("NONE", 0, 0),
+    ],
+)
+def test_prompt_asks_only_for_the_wanted_videos(video, short, full):
+    text = prompts.explain_architecture("https://github.com/dono/projeto", video)
+
+    assert ('"short"' in text) == bool(short)
+    assert ('"full"' in text) == bool(full)

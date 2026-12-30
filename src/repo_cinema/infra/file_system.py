@@ -29,6 +29,18 @@ def read_text(path: Path, max_bytes: int) -> str | None:
     return data.decode("utf-8-sig", errors="replace")
 
 
+def read_bytes(root: Path, relative: str, max_bytes: int) -> bytes | None:
+    """Lê um arquivo de dentro de root. None se sair dela ou for grande demais."""
+    try:
+        # resolve() segue links: um que aponte para fora é recusado aqui
+        path = (root / relative).resolve()
+        if not path.is_relative_to(root.resolve()) or not path.is_file():
+            return None
+        return path.read_bytes() if path.stat().st_size <= max_bytes else None
+    except (OSError, ValueError):
+        return None
+
+
 def _is_link(path: Path) -> bool:
     # um link pode apontar para fora da pasta do projeto
     return path.is_symlink() or path.is_junction()

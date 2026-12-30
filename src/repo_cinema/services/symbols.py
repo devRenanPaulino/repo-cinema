@@ -7,7 +7,7 @@ from repo_cinema.domain import facts, file_rules
 from repo_cinema.domain.symbol import Route
 from repo_cinema.infra import code_parser
 from repo_cinema.services import mapping
-from repo_cinema.services.repository import get_project
+from repo_cinema.services.repository import Project, get_project
 
 MAX_SYMBOLS = 500
 # o código analisado não é confiável: as montagens têm limite em todas as direções
@@ -41,24 +41,39 @@ def list_routes(project_id: str, folder: str = "", offset: int = 0) -> dict:
 
     prefix = mapping.normalize_path(folder)
     prefix = f"{prefix}/" if prefix else ""
-    found = project.cache.get("routes")
-
-    if found is None:
-        found = _scan(project_id)
-        project.cache["routes"] = found
-
-    routes, not_analyzed = found
+    routes, not_analyzed = _scanned(project)
     routes = [r for r in routes if r["path"].startswith(prefix)]
     page = routes[offset : offset + ROUTES_PAGE_SIZE]
     next_offset = offset + len(page)
 
-    return {
+    result = {
         "total": len(routes),
         "routes": page,
         "next_offset": next_offset if next_offset < len(routes) else None,
         # para a LLM saber o que a busca não cobriu
         "files_not_analyzed": not_analyzed,
     }
+    if not routes:
+        result["note"] = (
+            "Nenhuma rota reconhecida. O projeto ainda pode ter rotas: alguns "
+            "frameworks não são lidos, como os que criam a rota pelo nome do arquivo "
+            "(pages/api do Next.js). Procure no mapa e confirme com read_file."
+        )
+    return result
+
+
+def routes_of(project_id: str) -> list[tuple[str, str]]:
+    """(método, rota) de todas as rotas reconhecidas."""
+    routes, _ = _scanned(get_project(project_id))
+    return [(route["method"], route["route"]) for route in routes]
+
+
+def _scanned(project: Project) -> tuple[list[dict], dict[str, int]]:
+    found = project.cache.get("routes")
+    if found is None:
+        found = _scan(project.project_id)
+        project.cache["routes"] = found
+    return found
 
 
 def _scan(project_id: str) -> tuple[list[dict], dict[str, int]]:

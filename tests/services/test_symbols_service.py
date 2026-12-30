@@ -57,6 +57,11 @@ def test_list_routes_skips_tests_and_reports_gaps(project_id):
     assert result["files_not_analyzed"] == {"Go": 1}
 
 
+def test_no_route_found_does_not_mean_there_is_none(project_id):
+    assert "note" not in symbols.list_routes(project_id)
+    assert "Next.js" in symbols.list_routes(project_id, "docs")["note"]
+
+
 def test_list_routes_filters_by_folder_and_paginates(project_id, monkeypatch):
     assert symbols.list_routes(project_id, "src/api")["total"] == 1
 

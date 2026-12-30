@@ -968,3 +968,17 @@ def test_nearest_namespace_wins(tmp_path, files, user, expected):
     found = graph(tmp_path, files)
 
     assert found[user] == {expected}
+
+
+def test_many_crates_stay_fast(tmp_path):
+    files = {}
+    for i in range(500):
+        files[f"c{i}/Cargo.toml"] = f'[package]\nname = "c{i}"\n'
+        files[f"c{i}/src/lib.rs"] = "pub struct T;\n"
+    files["c499/src/u.rs"] = "".join(f"use crate::T{k};\n" for k in range(10_000))
+    started = time.monotonic()
+
+    found = graph(tmp_path, files)
+
+    assert time.monotonic() - started < 10
+    assert found["c499/src/u.rs"] == {"c499/src/lib.rs"}

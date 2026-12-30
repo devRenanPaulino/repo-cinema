@@ -88,9 +88,6 @@ def _go(files: dict[str, ParsedFile], modules: dict[str, str]) -> dict[str, set[
         for name in parsed.members:
             methods[_folder(path), name].add(path)
 
-    # o módulo de nome mais longo ganha: há módulos dentro de módulos
-    ordered = sorted(modules, key=len, reverse=True)
-
     links: dict[str, set[str]] = defaultdict(set)
     for path, parsed in files.items():
         folder = _folder(path)
@@ -104,14 +101,8 @@ def _go(files: dict[str, ParsedFile], modules: dict[str, str]) -> dict[str, set[
             used_by_qualifier[qualifier].add(name)
 
         for item in parsed.imports:
-            module = next(
-                (
-                    m
-                    for m in ordered
-                    if item.target == m or item.target.startswith(f"{m}/")
-                ),
-                None,
-            )
+            # o módulo de nome mais longo ganha: há módulos dentro de módulos
+            module = _enclosing(item.target, modules)
             if module is None:
                 continue
             rest = item.target.removeprefix(module).strip("/")
@@ -301,13 +292,18 @@ def _by_suffix(
 
 
 def _rust(files: dict[str, ParsedFile], crates: dict[str, str]) -> dict[str, set[str]]:
-    roots = sorted({_folder(root) for root in crates.values()}, key=len, reverse=True)
+    # montados uma vez: percorrer os crates a cada "use" não escala
+    crate_roots = set(crates.values())
+    root_of: dict[str, str] = {}  # pasta -> arquivo raiz
+    for root in crates.values():
+        root_of.setdefault(_folder(root), root)
+    folders: dict[str, str] = {}  # arquivo -> pasta do crate dele
     children: dict[str, str] = {}
     modules: dict[str, dict[str, str]] = {}
     for path, parsed in files.items():
         stem = PurePosixPath(path).stem
         # "a.rs" guarda os filhos em "a/"; main, lib e mod, na própria pasta
-        is_root = stem in ("main", "lib", "mod") or path in crates.values()
+        is_root = stem in ("main", "lib", "mod") or path in crate_roots
         children[path] = _folder(path) if is_root else _join_path(_folder(path), stem)
         modules[path] = {
             i.target: target
@@ -327,7 +323,9 @@ def _rust(files: dict[str, ParsedFile], crates: dict[str, str]) -> dict[str, set
 
     def search(path: str, written: str) -> tuple[str, list[str]] | None:
         head, *rest = written.split(".")
-        root = next((r for r in roots if path.startswith(f"{r}/") or not r), "")
+        if path not in folders:
+            folders[path] = _enclosing(_folder(path), root_of) or ""
+        root = folders[path]
         if head == "crate":
             base, start = root, None
         elif head == "self":
@@ -354,9 +352,7 @@ def _rust(files: dict[str, ParsedFile], crates: dict[str, str]) -> dict[str, set
             current = _module_file(files, base) or _module_file(
                 files, _join_path(base, "mod")
             )
-            current = current or next(
-                (c for c in crates.values() if _folder(c) == base), None
-            )
+            current = current or root_of.get(base)
         return (current, rest[used:]) if current else None
 
     # "pub use" de um módulo inteiro, como "pub extern crate x as y"
@@ -406,6 +402,17 @@ def _rust(files: dict[str, ParsedFile], crates: dict[str, str]) -> dict[str, set
                 links[path].add(follow(*found))
 
     return links
+
+
+def _enclosing(path: str, known: dict[str, str]) -> str | None:
+    """O prefixo mais longo de "path" (ele mesmo incluído) que está em "known"."""
+    # limite de partes: um caminho forjado não custa tempo quadrático
+    parts = path.split("/")[:50]
+    for size in range(len(parts), -1, -1):
+        prefix = "/".join(parts[:size])
+        if prefix in known:
+            return prefix
+    return None
 
 
 def _join_path(folder: str, name: str) -> str:

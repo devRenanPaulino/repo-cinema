@@ -35,60 +35,62 @@ class Exports:
 
     def _build(self, root: str) -> dict[str, str]:
         found: dict[str, str] = {}
-        # quando não se chega à definição, vale a origem citada no repasse
-        written: dict[str, str] = {}
-        # em largura: o resultado não depende da ordem em que se pergunta
-        queue: deque = deque([(root, None, 0)])
         seen: set = set()
-        # arquivos já na fila para dar tudo: não precisam entrar de novo
-        queued = {root}
         visits = 0
 
-        while queue and visits < MAX_BARREL and len(found) < MAX_NAMES:
-            # wanted: None quer tudo; senão {nome aqui: nomes com que sai no topo}
-            path, wanted, depth = queue.popleft()
-            key = (path, None if wanted is None else frozenset(wanted))
-            if key in seen or (path, None) in seen:
-                continue
-            seen.add(key)
-            module = self._module_of(path)
-            if module is None:
-                continue
-            visits += 1
-            declared, named, stars = module
+        def gather(start: str, wanted: dict | None, depth: int) -> None:
+            """Junta o que "start" oferece. O que é achado primeiro vale mais.
 
-            for name in declared if wanted is None else declared & wanted.keys():
-                for exposed in [name] if wanted is None else wanted[name]:
-                    found.setdefault(exposed, path)
-            if depth >= MAX_DEPTH:
-                continue
-
-            origins: dict[str, dict[str, list[str]]] = defaultdict(
-                lambda: defaultdict(list)
+            Ordem: o que o arquivo define, o que ele repassa pelo nome e só
+            então o que vem pelos "*". wanted: None quer tudo; senão
+            {nome aqui: nomes com que sai no topo}.
+            """
+            nonlocal visits
+            asked = (
+                None
+                if wanted is None
+                else frozenset((k, tuple(v)) for k, v in wanted.items())
             )
-            for name in named if wanted is None else named.keys() & wanted.keys():
-                if name in declared:
+            queue = deque([(start, depth)])
+            queued = {start}
+            while queue and visits < MAX_BARREL and len(found) < MAX_NAMES:
+                path, depth = queue.popleft()
+                if (path, asked) in seen:
                     continue
-                target, original = named[name]
-                for exposed in [name] if wanted is None else wanted[name]:
-                    origins[target][original].append(exposed)
-                    written.setdefault(exposed, target)
-            queue.extend((t, names, depth + 1) for t, names in origins.items())
+                seen.add((path, asked))
+                module = self._module_of(path)
+                if module is None:
+                    continue
+                visits += 1
+                declared, named, stars = module
 
-            rest = wanted
-            if wanted is not None:
-                rest = {
-                    k: v
-                    for k, v in wanted.items()
-                    if k not in declared and k not in named
-                }
-            if rest is None:
-                new = [t for t in stars[:MAX_BARREL] if t not in queued]
-                queued.update(new)
-                queue.extend((t, None, depth + 1) for t in new)
-            elif rest:
-                queue.extend((t, rest, depth + 1) for t in stars[:MAX_BARREL])
+                for name in declared if wanted is None else declared & wanted.keys():
+                    for exposed in [name] if wanted is None else wanted[name]:
+                        found.setdefault(exposed, path)
+                if depth >= MAX_DEPTH:
+                    continue
 
-        for name, target in written.items():
-            found.setdefault(name, target)
+                origins: dict[str, dict[str, list[str]]] = defaultdict(
+                    lambda: defaultdict(list)
+                )
+                for name in named if wanted is None else named.keys() & wanted.keys():
+                    if name in declared:
+                        continue
+                    target, original = named[name]
+                    for exposed in [name] if wanted is None else wanted[name]:
+                        if exposed not in found:
+                            origins[target][original].append(exposed)
+                for target, names in origins.items():
+                    gather(target, names, depth + 1)
+                    # sem chegar à definição, vale a origem citada no repasse
+                    for exposed_names in names.values():
+                        for exposed in exposed_names:
+                            found.setdefault(exposed, target)
+
+                for target in stars[:MAX_BARREL]:
+                    if target not in queued:
+                        queued.add(target)
+                        queue.append((target, depth + 1))
+
+        gather(root, None, 0)
         return found

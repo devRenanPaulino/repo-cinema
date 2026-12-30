@@ -796,3 +796,175 @@ def test_first_pub_use_of_a_repeated_name_wins(tmp_path):
 
     assert "src/a.rs" in found["src/user.rs"]
     assert "src/b.rs" not in found["src/user.rs"]
+
+
+# terceira rodada: repasse explícito vence o "*"
+
+
+@pytest.mark.parametrize(
+    ("files", "user", "expected"),
+    [
+        (
+            {
+                "index.ts": 'export * from "./other"\nexport { X } from "./mid"\n',
+                "mid.ts": 'export * from "./real"\n',
+                "real.ts": "export class X {}\n",
+                "other.ts": "export class X {}\n",
+                "app.ts": 'import { X } from "./index"\n',
+            },
+            "app.ts",
+            "real.ts",
+        ),
+        (
+            {
+                "p/__init__.py": "from .other import *\nfrom .mid import X\n",
+                "p/mid.py": "from .real import *\n",
+                "p/real.py": "class X:\n    pass\n",
+                "p/other.py": "class X:\n    pass\n",
+                "app.py": "from p import X\n",
+            },
+            "app.py",
+            "p/real.py",
+        ),
+        (
+            {
+                "Cargo.toml": CRATE,
+                "src/lib.rs": "mod c;\nmod mid;\nmod real;\nmod other;\nmod user;\n",
+                "src/c.rs": "pub use crate::other::*;\npub use crate::mid::X;\n",
+                "src/mid.rs": "pub use crate::real::*;\n",
+                "src/real.rs": "pub struct X;\n",
+                "src/other.rs": "pub struct X;\n",
+                "src/user.rs": "use crate::c::X;\n",
+            },
+            "src/user.rs",
+            "src/real.rs",
+        ),
+        (
+            # a origem escrita vale mais que o "*", mesmo sem achar a definição
+            {
+                "index.ts": 'export * from "./other"\nexport { X } from "./real"\n',
+                "real.ts": "export default 1\n",
+                "other.ts": "export class X {}\n",
+                "app.ts": 'import { X } from "./index"\n',
+            },
+            "app.ts",
+            "real.ts",
+        ),
+    ],
+    ids=["ts", "python", "rust", "written-origin"],
+)
+def test_explicit_reexport_wins_over_star(tmp_path, files, user, expected):
+    found = graph(tmp_path, files)
+
+    assert expected in found[user]
+    assert not any("other" in target for target in found[user])
+
+
+def test_two_aliases_of_the_same_name_are_both_followed(tmp_path):
+    found = graph(
+        tmp_path,
+        {
+            "index.ts": 'export { X as A } from "./m"\nexport * from "./n"\n',
+            "n.ts": 'export { X as B } from "./m"\n',
+            "m.ts": 'export * from "./real"\n',
+            "real.ts": "export class X {}\n",
+            "app.ts": 'import { B } from "./index"\nimport { A } from "./index"\n',
+        },
+    )
+
+    assert found["app.ts"] == {"real.ts"}
+
+
+def test_reexports_that_point_to_each_other_stay_fast(tmp_path):
+    size = 150
+    files = {
+        f"m{i}.ts": "".join(
+            f'export * from "./m{j}"\nexport {{ a{j} as b{j} }} from "./m{j}"\n'
+            for j in range(size)
+        )
+        + f'import {{ z }} from "./m{(i + 1) % size}"\n'
+        for i in range(size)
+    }
+    started = time.monotonic()
+
+    graph(tmp_path, files)
+
+    assert time.monotonic() - started < 20
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "__DIR__ . DIRECTORY_SEPARATOR . 'config.php'",
+        "(__DIR__.DIRECTORY_SEPARATOR.'config.php')",
+    ],
+)
+def test_php_require_with_directory_separator(tmp_path, expression):
+    found = graph(
+        tmp_path,
+        {
+            "config.php": "<?php\n",
+            "a/config.php": "<?php\n",
+            "a/x.php": f"<?php require {expression};\n",
+        },
+    )
+
+    assert found["a/x.php"] == {"a/config.php"}
+
+
+def test_php_require_with_many_spaces_stays_fast(tmp_path):
+    line = "require" + " " * 480 + "$x;\n"
+    started = time.monotonic()
+
+    graph(tmp_path, {"x.php": "<?php\n" + line * 4000})
+
+    assert time.monotonic() - started < 10
+
+
+@pytest.mark.parametrize(
+    ("files", "user", "expected"),
+    [
+        (
+            {
+                "A.cs": "namespace G.H;\npublic class Log {}\n",
+                "B.cs": "namespace G;\npublic class Log {}\n",
+                "C.cs": "public class Log {}\n",
+                "Use.cs": "namespace G.H;\nclass U { Log l; }\n",
+            },
+            "Use.cs",
+            "A.cs",
+        ),
+        (
+            {
+                "B.cs": "namespace G;\npublic class Log {}\n",
+                "C.cs": "public class Log {}\n",
+                "Use.cs": "namespace G.H;\nclass U { Log l; }\n",
+            },
+            "Use.cs",
+            "B.cs",
+        ),
+        (
+            {
+                "C.cs": "public class Log {}\n",
+                "L.cs": "namespace Lib;\npublic class Log {}\n",
+                "Use.cs": "using Lib;\nnamespace G;\nclass U { Log l; }\n",
+            },
+            "Use.cs",
+            "C.cs",
+        ),
+        (
+            {
+                "a/Log.java": "package a;\npublic class Log {}\n",
+                "lib/Log.java": "package lib;\npublic class Log {}\n",
+                "a/Use.java": "package a;\nimport lib.*;\nclass U { Log l; }\n",
+            },
+            "a/Use.java",
+            "a/Log.java",
+        ),
+    ],
+    ids=["own", "parent", "global", "java-package"],
+)
+def test_nearest_namespace_wins(tmp_path, files, user, expected):
+    found = graph(tmp_path, files)
+
+    assert found[user] == {expected}

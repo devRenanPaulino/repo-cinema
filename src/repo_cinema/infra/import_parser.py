@@ -330,9 +330,8 @@ _PHP_INCLUDES = frozenset(
 _PHP_ROUTE = re.compile(r"^\\?((?:\w+\\)*\w+Controller)(?:@\w+)?$")
 
 
-_PHP_PATH = re.compile(
-    r"^(?:require|include)(?:_once)?\s*\(?\s*([^'\"]*)['\"]([^'\"]*)['\"]"
-)
+# um trecho só antes das aspas: vários "\s*" seguidos custariam tempo cúbico
+_PHP_PATH = re.compile(r"^(?:require|include)(?:_once)?([^'\"]*)['\"]([^'\"]*)['\"]")
 _PHP_HERE = re.compile(r"^((?:dirname\()*)(__DIR__|__FILE__)(?:,(\d))?\)*\.$")
 
 
@@ -345,7 +344,8 @@ def _php_include(expression: str) -> tuple[str, str] | None:
     found = _PHP_PATH.match(expression)
     if not found:
         return None
-    before, path = "".join(found[1].split()), found[2]
+    before, path = "".join(found[1].split()).removeprefix("("), found[2]
+    before = before.replace("DIRECTORY_SEPARATOR.", "")
     if not before:
         return "file", path
 

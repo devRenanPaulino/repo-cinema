@@ -186,17 +186,19 @@ def _namespaces(family: str, files: dict[str, ParsedFile]) -> dict[str, set[str]
 
     links: dict[str, set[str]] = defaultdict(set)
     for path, parsed in files.items():
-        visible = [*namespaces_of(parsed), *everywhere]
+        # do mais próximo ao mais distante: um nome para no primeiro que o declara
+        levels = [namespaces_of(parsed)]
+        imported = list(everywhere)
         if family == "cs":
-            visible.append("")  # tipo sem namespace é visto de todo lugar
-            for namespace in namespaces_of(parsed)[:MAX_NAMESPACES]:
-                parts = namespace.split(".")[:20]
-                visible += [".".join(parts[:n]) for n in range(1, len(parts))]
+            outer = [n.split(".")[:20] for n in levels[0][:MAX_NAMESPACES]]
+            for up in range(1, max(map(len, outer), default=0)):
+                levels.append([".".join(p[:-up]) for p in outer if len(p) > up])
+            levels.append([""])  # tipo sem namespace é visto de todo lugar
 
         aliases: dict[str, str] = {}
         for item in parsed.imports:
             if item.wildcard:
-                visible.append(item.target)
+                imported.append(item.target)
                 continue
             if item.alias == "global":
                 continue
@@ -206,7 +208,12 @@ def _namespaces(family: str, files: dict[str, ParsedFile]) -> dict[str, set[str]
             if family == "jvm" or family == "php":
                 links[path] |= _declarers(declared, item.target, known)
 
-        visible = list(dict.fromkeys(visible))[:MAX_NAMESPACES]
+        levels.append(imported)
+        room = MAX_NAMESPACES
+        for n, level in enumerate(levels):
+            levels[n] = list(dict.fromkeys(level))[:room]
+            room -= len(levels[n])
+        visible = [namespace for level in levels for namespace in level]
         for name in parsed.calls - COMMON_METHODS:
             owners = extensions.get(name, set())
             # o "using" pode ser implícito: basta o nome ser de um arquivo só
@@ -223,8 +230,12 @@ def _namespaces(family: str, files: dict[str, ParsedFile]) -> dict[str, set[str]
             if name in aliases:
                 links[path] |= _declarers(declared, aliases[name], known)
                 continue
-            for namespace in visible:
-                links[path] |= _declarers(declared, _join(namespace, name), known)
+            for level in levels:
+                full_names = [_join(namespace, name) for namespace in level]
+                for full in full_names:
+                    links[path] |= _declarers(declared, full, known)
+                if any(full in declared for full in full_names):
+                    break
 
         for kind, name in parsed.qualified:
             if kind in ("file", "dir", "suffix"):

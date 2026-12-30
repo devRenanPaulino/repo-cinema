@@ -1,6 +1,6 @@
 import pytest
 
-from repo_cinema.domain import diagram, repository_map
+from repo_cinema.domain import diagram, report, repository_map
 from repo_cinema.domain.analysis import Analysis
 
 EVIDENCE = [{"path": "README.md", "start_line": 1, "end_line": 1}]
@@ -150,3 +150,73 @@ def test_page_gets_the_files_and_the_dashes():
 
 def test_callback_link_is_not_expected_in_the_imports():
     assert diagram._WIRE.search("callback onChange")
+
+
+def test_old_analysis_is_still_valid():
+    data = diagram.describe(analysis([link("api", "db")]), frozenset())
+
+    assert data["components"][0]["place"] == ""
+    assert data["connections"][0]["async"] is False
+
+
+@pytest.mark.parametrize(
+    ("mode", "asynchronous"), [("", True), ("async", True), ("sync", False)]
+)
+def test_talking_to_a_queue_is_a_message_unless_told(mode, asynchronous):
+    pieces = [piece("api", ["api"]), piece("jobs", ["db"], "queue")]
+    talk = {**link("api", "jobs", "AMQP"), "mode": mode}
+
+    data = diagram.describe(analysis([talk], pieces), frozenset())
+
+    assert data["connections"][0]["async"] is asynchronous
+
+
+def test_queue_needs_both_sides():
+    pieces = [
+        piece("api", ["api"]),
+        piece("jobs", ["db"], "queue"),
+        piece("worker", ["web"], "job"),
+    ]
+    send, take = link("api", "jobs", "fila"), link("worker", "jobs", "fila")
+
+    half = check([send], components=pieces).warnings
+    both = check([send, take], components=pieces).warnings
+
+    assert any("Filas com um lado só: JOBS" in w for w in half)
+    assert not any("Filas com um lado" in w for w in both)
+
+
+@pytest.mark.parametrize(("kind", "told"), [("database", True), ("screen", False)])
+def test_people_do_not_talk_to_internal_pieces(kind, told):
+    pieces = [piece("ana", [], "person"), piece("web", ["web"], kind)]
+
+    warnings = check([link("ana", "web", "HTTP")], components=pieces).warnings
+
+    assert any("Pessoa ligada direto" in w for w in warnings) is told
+
+
+def test_big_diagram_asks_where_each_piece_runs():
+    pieces = [{**piece("api", ["api"]), "place": "server"}]
+    pieces += [piece(f"p{n}", ["db"]) for n in range(7)]
+
+    [warning] = [
+        w
+        for w in check([link("api", "p1")], components=pieces).warnings
+        if "sem place" in w
+    ]
+
+    assert "P0" in warning
+    assert "API" not in warning
+
+
+def test_report_tells_messages_and_technology():
+    pieces = [
+        {**piece("api", ["api"]), "technology": "FastAPI"},
+        piece("jobs", ["db"], "queue"),
+    ]
+    found = analysis([link("api", "jobs", "AMQP")], pieces)
+
+    text = report.render("x", found, report.Coverage())
+
+    assert "serviço, FastAPI" in text
+    assert "AMQP (assíncrono)" in text

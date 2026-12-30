@@ -8,6 +8,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from repo_cinema.domain.analysis import Analysis, Claim, Evidence
+from repo_cinema.domain.diagram import messages
 
 _LABELS = {"fact": "fato", "inference": "dedução", "unknown": "não encontrado"}
 _KINDS = {
@@ -15,8 +16,12 @@ _KINDS = {
     "screen": "tela",
     "service": "serviço",
     "database": "banco de dados",
+    "cache": "cache",
+    "storage": "arquivos",
     "queue": "fila",
     "job": "tarefa",
+    "gateway": "porta de entrada",
+    "cdn": "CDN",
     "external": "externo",
 }
 _OPERATIONS = (
@@ -44,6 +49,7 @@ class Coverage:
 def render(name: str, analysis: Analysis, coverage: Coverage) -> str:
     names = {c.id: c.name for c in analysis.components}
     refs = _References()
+    told = messages(analysis)
 
     lines = [
         f"# {name}",
@@ -73,7 +79,12 @@ def render(name: str, analysis: Analysis, coverage: Coverage) -> str:
         *_table(
             ("Peça", "Tipo", "O que faz", "Prova"),
             (
-                (f"**{c.name}**", _KINDS[c.kind], c.responsibility, refs(c.evidence))
+                (
+                    f"**{c.name}**",
+                    ", ".join(filter(None, (_KINDS[c.kind], c.technology))),
+                    c.responsibility,
+                    refs(c.evidence),
+                )
                 for c in analysis.components
             ),
         ),
@@ -86,11 +97,11 @@ def render(name: str, analysis: Analysis, coverage: Coverage) -> str:
                 (
                     names[c.source],
                     names[c.target],
-                    c.protocol,
+                    f"{c.protocol} (assíncrono)" if n in told else c.protocol,
                     c.data,
                     refs(c.evidence),
                 )
-                for c in analysis.connections
+                for n, c in enumerate(analysis.connections)
             ),
         ),
         "",

@@ -5,8 +5,8 @@ const Diagram = (() => {
 const NW = 204, NH = 64, GAPX = 96, TRACK = 25, PAD = 16, TITLE = 26, PORT = 20;
 const FONT = '"Segoe UI",system-ui,-apple-system,Roboto,sans-serif';
 const THEMES = {
-  dark: {back: "#0a0f22", group: "#0f1732", border: "#2b3763", title: "#9fb0dc", node: "#161e3d", ink: "#f2f5ff", dim: "#9aa6c6", line: "#7f90c4", label: "#c9d4f5", mix: .16},
-  light: {back: "#ffffff", group: "#f5f7fc", border: "#cfd7ea", title: "#4a5880", node: "#ffffff", ink: "#131a33", dim: "#5b678a", line: "#6b7aa8", label: "#33406b", mix: .12},
+  dark: {back: "#0a0f22", group: "#0f1732", border: "#2b3763", title: "#9fb0dc", node: "#161e3d", ink: "#f2f5ff", dim: "#9aa6c6", line: "#7f90c4", label: "#c9d4f5", message: "#ff8fc7", mix: .16},
+  light: {back: "#ffffff", group: "#f5f7fc", border: "#cfd7ea", title: "#4a5880", node: "#ffffff", ink: "#131a33", dim: "#5b678a", line: "#6b7aa8", label: "#33406b", message: "#b0307a", mix: .12},
 };
 const measure = document.createElement("canvas").getContext("2d");
 function textWidth(text, size, weight = 400) {
@@ -36,15 +36,20 @@ function mix(color, back, amount) {
 }
 
 /* ---------- dados ---------- */
+// onde a peça roda, de quem usa para dentro; as sem lugar ficam no meio, sem moldura
+const SYSTEM = "_system"; // o id de uma peça nunca começa com _
+const PLACES = {browser: "No navegador", device: "No aparelho", "": "", server: "No servidor", outside: "Fora do sistema"};
+const RANK = Object.keys(PLACES);
 const GENERIC = /^chamada( (de|da) (fun[cç][aã]o|m[eé]todo))?$/i;
-// várias ligações entre as mesmas peças, no mesmo sentido, viram uma seta só
+// várias ligações entre as mesmas peças, no mesmo sentido, viram uma seta só;
+// chamada direta e mensagem não se misturam
 function prepare(board) {
   const ids = new Set(board.components.map(c => c.id));
   const pairs = new Map();
   for (const c of board.connections) {
     if (c.source === c.target || !ids.has(c.source) || !ids.has(c.target)) continue;
-    const key = `${c.source} ${c.target}`;
-    const pair = pairs.get(key) ?? {from: c.source, to: c.target, labels: [], details: [], dashed: true};
+    const key = `${c.source} ${c.target} ${!!c.async}`;
+    const pair = pairs.get(key) ?? {from: c.source, to: c.target, labels: [], details: [], dashed: true, async: !!c.async};
     // "chamada de função" repetido em toda seta só atrapalha: seta sem texto é isso
     if (!GENERIC.test(c.protocol.trim()) && !pair.labels.includes(c.protocol)) pair.labels.push(c.protocol);
     if (c.data) pair.details.push(c.data);
@@ -53,6 +58,19 @@ function prepare(board) {
   }
   const edges = [...pairs.values()].map((e, i) => ({...e, i, label: e.labels.join(" / ")}));
   return {nodes: board.components, edges, bands: bandsOf(board.components, edges)};
+}
+
+// a visão geral, nível de contexto do C4: quem usa, o sistema como uma peça só e o que é de fora
+function context(board) {
+  const around = board.components.filter(c => c.kind === "person" || c.kind === "external");
+  if (!around.length || around.length === board.components.length) return null;
+  const ids = new Set(around.map(c => c.id)), end = id => ids.has(id) ? id : SYSTEM;
+  const known = new Set(board.components.map(c => c.id));
+  // aqui importa o que passa, não o protocolo
+  const connections = board.connections.filter(c => known.has(c.source) && known.has(c.target))
+    .map(c => ({...c, source: end(c.source), target: end(c.target), protocol: c.data || c.protocol, data: ""}));
+  const system = {id: SYSTEM, name: board.name, kind: "system", responsibility: board.summary ?? ""};
+  return prepare({components: [...around, system], connections});
 }
 
 // o recorte de um fluxo: só as peças dele e as setas entre elas
@@ -68,9 +86,15 @@ function bandsOf(nodes, edges) {
   for (const node of nodes) {
     if (node.kind === "person") people.push(node.id);
     else if (node.kind === "external") outside.push(node.id);
-    else groups.set(node.group || "", [...(groups.get(node.group || "") ?? []), node.id]);
+    else {
+      const place = PLACES[node.place] ? node.place : "", key = JSON.stringify([place, node.group || ""]);
+      if (!groups.has(key)) groups.set(key, {name: node.group || "", place, ids: []});
+      groups.get(key).ids.push(node.id);
+    }
   }
-  let inner = [...groups].map(([name, ids]) => ({name, ids}));
+  // cada lugar fica junto, para caber numa moldura só
+  let inner = [...groups.values()].sort((a, b) => RANK.indexOf(a.place) - RANK.indexOf(b.place));
+  const framed = inner.some(band => band.place);
   const place = new Map();
   inner.forEach((band, i) => band.ids.forEach(id => place.set(id, i)));
   const between = edges.filter(e => place.has(e.from) && place.has(e.to) && place.get(e.from) !== place.get(e.to))
@@ -87,6 +111,9 @@ function bandsOf(nodes, edges) {
   if (inner.length > 2 && inner.length <= 7) {
     let best = inner.map((_, i) => i), lowest = cost(best);
     const permute = (head, rest) => {
+      const last = head.at(-1);
+      // não volta para um lugar anterior
+      if (head.length > 1 && RANK.indexOf(inner[last].place) < RANK.indexOf(inner[head.at(-2)].place)) return;
       if (!rest.length) {
         const value = cost(head);
         if (value < lowest) [best, lowest] = [head, value];
@@ -99,7 +126,7 @@ function bandsOf(nodes, edges) {
   return [
     ...(people.length ? [{name: "", ids: people, open: true}] : []),
     ...inner.map(band => ({...band, open: !band.name})),
-    ...(outside.length ? [{name: "Serviços externos", ids: outside, open: true, outside: true}] : []),
+    ...(outside.length ? [{name: framed ? "" : "Serviços externos", place: framed ? "outside" : "", ids: outside, open: true, outside: true}] : []),
   ];
 }
 
@@ -180,7 +207,7 @@ function route(data, {rows, at}) {
     const label = clip(edge.label, 12, 500, 168), labelWidth = label ? textWidth(label, 12, 500) + 14 : 0;
     const wire = {edge, label, labelWidth, parts: []};
     if (a.row === b.row && Math.abs(Math.abs(a.x - b.x) - NW - GAPX) < 1 && labelWidth <= GAPX - 14
-        && !data.edges.some(e => e.from === edge.to && e.to === edge.from && e.i < edge.i)) {
+        && !data.edges.some(e => e.i < edge.i && (e.from === edge.to && e.to === edge.from || e.from === edge.from && e.to === edge.to))) {
       wire.side = Math.sign(b.x - a.x);
       return wire;
     }
@@ -242,11 +269,16 @@ function route(data, {rows, at}) {
 
   // alturas: canal, borda do grupo, título e linha
   let y = 0;
-  const tops = [], channelTop = [], boxes = [];
+  const tops = [], channelTop = [], boxes = [], frames = [];
   rows.forEach((row, r) => {
     const band = data.bands[row.band], first = !r || rows[r - 1].band !== row.band, last = !rows[r + 1] || rows[r + 1].band !== row.band;
     channelTop[r] = y + 6;
     y += Math.max(tracks[r] * TRACK + 12, r ? 34 : 0);
+    const place = band.place ?? "", next = rows[r + 1] && (data.bands[rows[r + 1].band].place ?? "");
+    if (first && place && place !== frames.at(-1)?.place) {
+      frames.push({name: PLACES[place], place, y});
+      y += TITLE + 8;
+    }
     if (first) {
       boxes.push({name: band.name, open: band.open, outside: band.outside, y, band: row.band});
       y += band.name ? TITLE + 8 : band.open ? 0 : PAD;
@@ -256,13 +288,18 @@ function route(data, {rows, at}) {
     if (last) {
       y += band.open ? 0 : PAD;
       boxes.at(-1).h = y - boxes.at(-1).y;
+      if (place && place !== next) {
+        y += PAD;
+        frames.at(-1).h = y - frames.at(-1).y;
+      }
     }
   });
   channelTop[rows.length] = y + 6;
   y += tracks[rows.length] ? tracks[rows.length] * TRACK + 12 : 0;
 
   const reach = Math.max(outer, ...lanes.flat().map(x => Math.abs(x) + 8), ...channels.flat().map(p => Math.max(-p.left, p.right) + 4));
-  const shift = reach + PAD + 8, half = reach + PAD;
+  const margin = frames.length ? PAD : 0;
+  const shift = reach + PAD + 8 + margin, half = reach + PAD;
   const rail = part => channelTop[part.channel] + part.track * TRACK + TRACK / 2;
   const nodes = data.nodes.map(node => ({node, x: at.get(node.id).x - NW / 2 + shift, y: tops[at.get(node.id).row] + 8, w: NW, h: NH}));
   const edges = wires.map(wire => {
@@ -282,8 +319,9 @@ function route(data, {rows, at}) {
     return {...wire, points: points.map(p => [p[0] + shift, p[1] + 8]), at: [wire.labelPart.middle + shift, rail(wire.labelPart) + 8]};
   });
   return {
-    nodes, edges, width: 2 * half + 16, height: y + 16,
-    groups: boxes.filter(b => b.name || !b.open).map(b => ({...b, x: 8, y: b.y + 8, w: 2 * half})),
+    nodes, edges, width: 2 * (half + margin) + 16, height: y + 16,
+    frames: frames.map(f => ({...f, x: 8, y: f.y + 8, w: 2 * (half + margin)})),
+    groups: boxes.filter(b => b.name || !b.open).map(b => ({...b, x: 8 + margin, y: b.y + 8, w: 2 * half})),
   };
 }
 
@@ -297,6 +335,25 @@ function layout(data, width, height) {
     if (!best || plan.scale > best.scale * 1.03) best = plan;
   }
   return best;
+}
+
+/* ---------- título e legenda: no arquivo, o desenho precisa se explicar sozinho ---------- */
+function key(edges) {
+  return [
+    ...(edges.some(e => e.async) ? ["Seta rosa e aberta: mensagem, ninguém fica esperando a resposta."] : []),
+    ...(edges.some(e => !e.label) ? ["Seta sem texto: chamada de função."] : []),
+    ...(edges.some(e => e.dashed) ? ["Seta tracejada: o código lido não mostra a ligação."] : []),
+  ];
+}
+function captioned(plan, title) {
+  const max = Math.max(plan.width, 420) - 32, lines = [];
+  for (const word of ["A seta sai de quem chama.", ...key(plan.edges.map(e => e.edge))].join(" ").split(" ")) {
+    const longer = lines.length ? `${lines.at(-1)} ${word}` : word;
+    if (lines.length && textWidth(longer, 12) <= max) lines[lines.length - 1] = longer;
+    else lines.push(word);
+  }
+  const caption = {title: clip(title, 16, 700, max), lines, x: 16, y: plan.height + 10};
+  return {...plan, caption, width: max + 32, height: caption.y + 34 + lines.length * 17};
 }
 
 /* ---------- desenho: atributos no próprio elemento, para o arquivo exportado se bastar ---------- */
@@ -313,14 +370,27 @@ function rounded(points, radius = 9) {
   }
   return `${d}L${clean.at(-1)}`;
 }
+const typeOf = node => [(KINDS[node.kind] ?? KINDS.service)[0], node.technology].filter(Boolean).join(" · ");
+// sem espaço para os dois, fica a tecnologia: o ícone e a cor já dizem o tipo
+function subtitle(node, max) {
+  const both = typeOf(node);
+  return clip(textWidth(both, 11.5) > max && node.technology ? node.technology : both, 11.5, 400, max);
+}
 function paint(plan, theme) {
   const t = THEMES[theme];
   const root = svg("svg", {xmlns: SVG, viewBox: `0 0 ${plan.width} ${plan.height}`, width: plan.width, height: plan.height, "font-family": FONT});
   svg("rect", {class: "back", width: plan.width, height: plan.height, fill: t.back}, root);
+  for (const f of plan.frames) {
+    svg("rect", {class: "frame", x: f.x, y: f.y, width: f.w, height: f.h, rx: 18, fill: "none", stroke: t.title, "stroke-width": 1.4, ...(f.place === "outside" ? {"stroke-dasharray": "2 5"} : {})}, root);
+  }
   for (const g of plan.groups) {
     if (!g.open) svg("rect", {x: g.x, y: g.y, width: g.w, height: g.h, rx: 14, fill: t.group, stroke: t.border}, root);
   }
   const wires = svg("g", {class: "wires"}, root), titles = svg("g", {}, root), cards = svg("g", {}, root), labels = svg("g", {class: "labels"}, root);
+  for (const f of plan.frames) {
+    svg("rect", {x: f.x + 11, y: f.y + 8, width: textWidth(f.name, 13, 700) + 10, height: 19, rx: 4, fill: t.back}, titles);
+    svg("text", {x: f.x + 16, y: f.y + 22, fill: t.ink, "font-size": 13, "font-weight": 700}, titles).textContent = f.name;
+  }
   for (const g of plan.groups) {
     if (!g.name) continue;
     const name = clip(g.name, 13, 700, 320), x = g.x + 16;
@@ -328,11 +398,12 @@ function paint(plan, theme) {
     svg("text", {x, y: g.y + 21, fill: t.title, "font-size": 13, "font-weight": 700}, titles).textContent = name;
   }
   for (const e of plan.edges) {
-    const g = svg("g", {class: "wire-of", "data-edge": e.edge.i}, wires);
-    svg("path", {d: rounded(e.points), fill: "none", stroke: t.line, "stroke-width": 1.6, ...(e.edge.dashed ? {"stroke-dasharray": "6 5"} : {})}, g);
+    const g = svg("g", {class: "wire-of", "data-edge": e.edge.i}, wires), tint = e.edge.async ? t.message : t.line;
+    svg("path", {d: rounded(e.points), fill: "none", stroke: tint, "stroke-width": 1.6, ...(e.edge.dashed ? {"stroke-dasharray": "6 5"} : {})}, g);
     const [x, y] = e.points.at(-1), before = e.points.findLast(p => Math.hypot(p[0] - x, p[1] - y) > .5);
     const angle = Math.atan2(y - before[1], x - before[0]) * 180 / Math.PI;
-    svg("path", {d: "M-9 -5L0 0L-9 5z", fill: t.line, transform: `translate(${x} ${y}) rotate(${angle})`}, g);
+    // a ponta também muda: a cor sozinha some na impressão e para quem não a distingue
+    svg("path", {...(e.edge.async ? {d: "M-10 -6L0 0L-10 6", fill: "none", stroke: tint, "stroke-width": 1.8} : {d: "M-9 -5L0 0L-9 5z", fill: tint}), transform: `translate(${x} ${y}) rotate(${angle})`}, g);
     if (!e.label) continue;
     const tag = svg("g", {class: "tag-of", "data-edge": e.edge.i}, labels);
     svg("rect", {x: e.at[0] - e.labelWidth / 2, y: e.at[1] - 9.5, width: e.labelWidth, height: 19, rx: 6, fill: t.back, "fill-opacity": .94}, tag);
@@ -340,14 +411,19 @@ function paint(plan, theme) {
     svg("title", {}, tag).textContent = e.edge.details.join("; ");
   }
   for (const {node, x, y, w, h} of plan.nodes) {
-    const [label, color, icon] = KINDS[node.kind] ?? KINDS.service;
+    const [, color, icon] = KINDS[node.kind] ?? KINDS.service;
     const tone = theme === "light" ? mix(color, "#101828", .72) : color;
     const g = svg("g", {class: "card", "data-id": node.id, transform: `translate(${x} ${y})`}, cards);
     svg("rect", {width: w, height: h, rx: 12, fill: mix(color, t.node, t.mix), stroke: tone, "stroke-width": 1.5, ...(node.kind === "external" ? {"stroke-dasharray": "5 4"} : {})}, g);
     svg("path", {d: icon, fill: "none", stroke: tone, "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", transform: `translate(14 ${h / 2 - 12})`}, g);
     const lines = wrapName(node.name, w - 62), top = h / 2 - (lines.length > 1 ? 11 : 3);
     lines.forEach((line, i) => { svg("text", {x: 50, y: top + i * 17, fill: t.ink, "font-size": 14.5, "font-weight": 650}, g).textContent = line; });
-    svg("text", {x: 50, y: top + lines.length * 17, fill: t.dim, "font-size": 11.5}, g).textContent = label;
+    svg("text", {x: 50, y: top + lines.length * 17, fill: t.dim, "font-size": 11.5}, g).textContent = subtitle(node, w - 58);
+  }
+  if (plan.caption) {
+    const {title, lines, x, y} = plan.caption;
+    svg("text", {x, y: y + 14, fill: t.ink, "font-size": 16, "font-weight": 700}, root).textContent = title;
+    lines.forEach((line, i) => { svg("text", {x, y: y + 34 + i * 17, fill: t.dim, "font-size": 12}, root).textContent = line; });
   }
   return root;
 }
@@ -357,34 +433,52 @@ const xml = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 
 function toMermaid(data) {
   const safe = text => text.replace(/[\[\]{}()|"<>`\n\r;#]/g, " ").replace(/\s+/g, " ").trim();
-  const shape = node => ({database: ["[(", ")]"], person: ["([", "])"], queue: ["[[", "]]"], external: ["{{", "}}"]})[node.kind] ?? ["[", "]"];
+  const shape = node => ({database: ["[(", ")]"], cache: ["[(", ")]"], storage: ["[(", ")]"], person: ["([", "])"], queue: ["[[", "]]"], external: ["{{", "}}"]})[node.kind] ?? ["[", "]"];
   const byId = new Map(data.nodes.map(n => [n.id, n]));
   const lines = ["flowchart TB"];
+  let place = "";
+  const enter = next => {
+    if (next === place) return;
+    if (place) lines.push("  end");
+    if (next) lines.push(`  subgraph p_${next}["${PLACES[next]}"]`);
+    place = next;
+  };
   data.bands.forEach((band, i) => {
+    enter(band.place ?? "");
     const inside = !band.open && band.name;
     if (inside) lines.push(`  subgraph g${i}["${safe(band.name)}"]`);
     for (const id of band.ids) {
       const [open, close] = shape(byId.get(id));
-      lines.push(`  ${inside ? "  " : ""}n_${id}${open}"${safe(byId.get(id).name)}"${close}`);
+      lines.push(`  ${inside ? "  " : ""}n_${id}${open}"${safe(byId.get(id).name)}<br/>${safe(typeOf(byId.get(id)))}"${close}`);
     }
     if (inside) lines.push("  end");
   });
-  for (const e of data.edges) lines.push(`  n_${e.from} ${e.dashed ? "-.->" : "-->"}${e.label ? `|"${safe(e.label)}"|` : ""} n_${e.to}`);
+  enter("");
+  // o Mermaid não tem ponta aberta: a mensagem é dita no texto
+  for (const e of data.edges) {
+    const label = [safe(e.label), e.async ? "assíncrono" : ""].filter(Boolean).join(", ");
+    lines.push(`  n_${e.from} ${e.dashed ? "-.->" : "-->"}${label ? `|"${label}"|` : ""} n_${e.to}`);
+  }
   return lines.join("\n");
 }
 
 function toDrawio(plan) {
   const t = THEMES.light, cells = [];
   const parent = new Map();
+  const words = (id, value, x, y, w, h, style) => cells.push(`<mxCell id="${id}" value="${xml(value)}" style="text;html=0;whiteSpace=wrap;align=left;verticalAlign=top;${style}" vertex="1" parent="1"><mxGeometry x="${x}" y="${y}" width="${w}" height="${h}" as="geometry"/></mxCell>`);
+  plan.frames.forEach((f, i) => {
+    cells.push(`<mxCell id="f${i}" value="${xml(f.name)}" style="rounded=1;absoluteArcSize=1;arcSize=18;html=0;verticalAlign=top;align=left;spacingLeft=10;fontStyle=1;fontSize=13;fillColor=none;strokeColor=${t.title};fontColor=${t.ink};${f.place === "outside" ? "dashed=1;" : ""}" vertex="1" parent="1"><mxGeometry x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" as="geometry"/></mxCell>`);
+  });
   plan.groups.filter(g => !g.open).forEach((g, i) => {
     cells.push(`<mxCell id="g${i}" value="${xml(g.name)}" style="rounded=1;arcSize=4;container=1;collapsible=0;html=0;verticalAlign=top;align=left;spacingLeft=10;fontStyle=1;fontSize=13;fillColor=${t.group};strokeColor=${t.border};fontColor=${t.title};" vertex="1" parent="1"><mxGeometry x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" as="geometry"/></mxCell>`);
     for (const n of plan.nodes) if (n.y >= g.y && n.y + n.h <= g.y + g.h) parent.set(n.node.id, [`g${i}`, g]);
   });
-  const looks = {database: "shape=cylinder3;boundedLbl=1;size=9;", person: "rounded=1;arcSize=50;", external: "rounded=1;dashed=1;"};
+  const drum = "shape=cylinder3;boundedLbl=1;size=9;";
+  const looks = {database: drum, cache: drum, storage: drum, person: "rounded=1;arcSize=50;", external: "rounded=1;dashed=1;"};
   for (const {node, x, y, w, h} of plan.nodes) {
     const [, color] = KINDS[node.kind] ?? KINDS.service, [id, g] = parent.get(node.id) ?? ["1", {x: 0, y: 0}];
     const look = looks[node.kind] ?? "rounded=1;";
-    cells.push(`<mxCell id="n_${xml(node.id)}" value="${xml(node.name)}" tooltip="${xml(node.responsibility ?? "")}" style="${look}whiteSpace=wrap;html=0;fontStyle=1;fontSize=14;fillColor=${mix(color, "#ffffff", .18)};strokeColor=${mix(color, "#101828", .72)};fontColor=${t.ink};" vertex="1" parent="${id}"><mxGeometry x="${x - g.x}" y="${y - g.y}" width="${w}" height="${h}" as="geometry"/></mxCell>`);
+    cells.push(`<mxCell id="n_${xml(node.id)}" value="${xml(node.name)}&#10;[${xml(typeOf(node))}]" tooltip="${xml(node.responsibility ?? "")}" style="${look}whiteSpace=wrap;html=0;fontStyle=1;fontSize=13;fillColor=${mix(color, "#ffffff", .18)};strokeColor=${mix(color, "#101828", .72)};fontColor=${t.ink};" vertex="1" parent="${id}"><mxGeometry x="${x - g.x}" y="${y - g.y}" width="${w}" height="${h}" as="geometry"/></mxCell>`);
   }
   const boxes = new Map(plan.nodes.map(n => [n.node.id, n]));
   const spot = (id, [x, y], name) => {
@@ -405,7 +499,12 @@ function toDrawio(plan) {
   };
   for (const e of plan.edges) {
     const inner = e.points.slice(1, -1).map(p => `<mxPoint x="${p[0]}" y="${p[1]}"/>`).join("");
-    cells.push(`<mxCell id="e${e.edge.i}" value="${xml(e.edge.label)}" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=0;fontSize=12;strokeColor=${t.line};fontColor=${t.label};labelBackgroundColor=#ffffff;${e.edge.dashed ? "dashed=1;" : ""}${spot(e.edge.from, e.points[0], "exit")}${spot(e.edge.to, e.points.at(-1), "entry")}" edge="1" parent="1" source="n_${xml(e.edge.from)}" target="n_${xml(e.edge.to)}"><mxGeometry x="${along(e)}" relative="1" as="geometry"><Array as="points">${inner}</Array></mxGeometry></mxCell>`);
+    cells.push(`<mxCell id="e${e.edge.i}" value="${xml(e.edge.label)}" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=0;fontSize=12;${e.edge.async ? "endArrow=open;endSize=9;" : ""}strokeColor=${e.edge.async ? t.message : t.line};fontColor=${t.label};labelBackgroundColor=#ffffff;${e.edge.dashed ? "dashed=1;" : ""}${spot(e.edge.from, e.points[0], "exit")}${spot(e.edge.to, e.points.at(-1), "entry")}" edge="1" parent="1" source="n_${xml(e.edge.from)}" target="n_${xml(e.edge.to)}"><mxGeometry x="${along(e)}" relative="1" as="geometry"><Array as="points">${inner}</Array></mxGeometry></mxCell>`);
+  }
+  if (plan.caption) {
+    const {title, lines, x, y} = plan.caption, width = plan.width - 32;
+    words("title", title, x, y - 6, width, 26, `fontSize=16;fontStyle=1;fontColor=${t.ink};`);
+    words("key", lines.join("\n"), x, y + 20, width, lines.length * 17 + 8, `fontSize=12;fontColor=${t.dim};`);
   }
   return `<mxfile host="repo-cinema"><diagram name="Arquitetura" id="arquitetura"><mxGraphModel grid="1" gridSize="10" page="0" background="#ffffff"><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells.join("")}</root></mxGraphModel></diagram></mxfile>`;
 }
@@ -430,16 +529,21 @@ function toExcalidraw(plan) {
   };
   const write = (id, content, x, y, width, height, size, more) => base(id, "text", x, y, width, height,
     {text: content, originalText: content, fontSize: size, fontFamily: 2, textAlign: "center", verticalAlign: "middle", containerId: null, autoResize: true, lineHeight: 1.25, ...more});
+  const aside = {textAlign: "left", verticalAlign: "top"};
+  for (const [i, f] of plan.frames.entries()) {
+    base(`f${i}`, "rectangle", f.x, f.y, f.w, f.h, {strokeColor: t.title, roundness: {type: 3}, strokeStyle: f.place === "outside" ? "dotted" : "solid"});
+    write(`ft${i}`, f.name, f.x + 16, f.y + 8, textWidth(f.name, 14, 700), 18, 14, aside);
+  }
   for (const [i, g] of plan.groups.entries()) {
     if (!g.open) base(`g${i}`, "rectangle", g.x, g.y, g.w, g.h, {strokeColor: t.border, backgroundColor: t.group, roundness: {type: 3}});
-    if (g.name) write(`gt${i}`, g.name, g.x + 16, g.y + 8, textWidth(g.name, 14, 700), 18, 14, {strokeColor: t.title, textAlign: "left", verticalAlign: "top"});
+    if (g.name) write(`gt${i}`, g.name, g.x + 16, g.y + 8, textWidth(g.name, 14, 700), 18, 14, {...aside, strokeColor: t.title});
   }
   const cards = new Map();
   for (const {node, x, y, w, h} of plan.nodes) {
     const [, color] = KINDS[node.kind] ?? KINDS.service, id = `n_${node.id}`;
     const card = base(id, node.kind === "person" ? "ellipse" : "rectangle", x, y, w, h, {strokeColor: mix(color, "#101828", .72), backgroundColor: mix(color, "#ffffff", .22), roundness: node.kind === "person" ? {type: 2} : {type: 3}, strokeStyle: node.kind === "external" ? "dashed" : "solid"});
-    const lines = wrapName(node.name, w - 30), tall = lines.length * 20;
-    write(`${id}_t`, lines.join("\n"), x + 5, y + (h - tall) / 2, w - 10, tall, 16, {containerId: id, originalText: node.name});
+    const type = clip(`[${typeOf(node)}]`, 14.5, 650, w - 30), lines = [...wrapName(node.name, w - 30), type], tall = lines.length * 18.75;
+    write(`${id}_t`, lines.join("\n"), x + 5, y + (h - tall) / 2, w - 10, tall, 15, {containerId: id, originalText: `${node.name}\n${type}`});
     card.boundElements.push({type: "text", id: `${id}_t`});
     cards.set(node.id, card);
   }
@@ -447,7 +551,7 @@ function toExcalidraw(plan) {
     const id = `e${e.edge.i}`, [ox, oy] = e.points[0], points = e.points.map(p => [p[0] - ox, p[1] - oy]);
     const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
     base(id, "arrow", ox, oy, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), {
-      strokeColor: t.line, strokeStyle: e.edge.dashed ? "dashed" : "solid", points, lastCommittedPoint: null, startArrowhead: null, endArrowhead: "triangle", elbowed: false,
+      strokeColor: e.edge.async ? t.message : t.line, strokeStyle: e.edge.dashed ? "dashed" : "solid", points, lastCommittedPoint: null, startArrowhead: null, endArrowhead: e.edge.async ? "arrow" : "triangle", elbowed: false,
       startBinding: {elementId: `n_${e.edge.from}`, focus: 0, gap: 1}, endBinding: {elementId: `n_${e.edge.to}`, focus: 0, gap: 1}});
     cards.get(e.edge.from).boundElements.push({type: "arrow", id});
     cards.get(e.edge.to).boundElements.push({type: "arrow", id});
@@ -456,6 +560,11 @@ function toExcalidraw(plan) {
     const back = base(`${id}_b`, "rectangle", e.at[0] - e.labelWidth / 2, e.at[1] - 9, e.labelWidth, 18, {strokeColor: "transparent", backgroundColor: "#ffffff"});
     write(`${id}_t`, e.label, e.at[0] - e.labelWidth / 2 + 5, e.at[1] - 8, e.labelWidth - 10, 16, 13, {strokeColor: t.label});
     back.groupIds = elements.at(-1).groupIds = [`${id}_l`];
+  }
+  if (plan.caption) {
+    const {title, lines, x, y} = plan.caption;
+    write("title", title, x, y - 4, textWidth(title, 16, 700), 20, 16, aside);
+    write("key", lines.join("\n"), x, y + 20, plan.width - 32, lines.length * 15, 12, {...aside, strokeColor: t.dim});
   }
   return elements;
 }
@@ -473,22 +582,26 @@ async function toPng(plan, theme) {
   return new Promise((done, fail) => canvas.toBlob(blob => blob ? done(blob) : fail(new Error("png")), "image/png"));
 }
 
-return {textWidth, clip, prepare, only, layout, paint, toMermaid, toDrawio, drawioLink, toExcalidraw, toPng};
+return {SYSTEM, textWidth, clip, prepare, context, only, layout, captioned, key, typeOf, paint, toMermaid, toDrawio, drawioLink, toExcalidraw, toPng};
 })();
 
 /* ---------- a aba: navegar, ver detalhes, seguir um fluxo e exportar ---------- */
 function setupDiagram(board) {
-  const data = Diagram.prepare(board), canvas = $("canvas"), byId = new Map(data.nodes.map(n => [n.id, n]));
-  let theme = "dark", plan = null, drawing = null, chosen = null, flow = null;
+  const full = Diagram.prepare(board), context = Diagram.context(board), canvas = $("canvas");
+  const byId = new Map([...full.nodes, ...(context?.nodes ?? [])].map(n => [n.id, n]));
+  // data: a arquitetura completa ou a visão geral
+  let data = full, theme = "dark", plan = null, drawing = null, chosen = null, flow = null;
   let view = {x: 0, y: 0, k: 1}, touched = false;
 
   const say = text => { $("note").textContent = text; };
   const shown = () => flow ? Diagram.only(data, new Set(flow.steps.map(s => s.component))) : data;
   const place = () => { drawing.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`; };
+  // a legenda pode ter duas linhas: o desenho para acima dela
+  const room = () => canvas.clientHeight - $("legend").offsetHeight - 18;
   function fitView() {
-    const {clientWidth: w, clientHeight: h} = canvas;
-    const k = Math.min(w / plan.width, (h - 44) / plan.height, 1.35);
-    view = {k, x: (w - plan.width * k) / 2, y: Math.max(0, (h - 44 - plan.height * k) / 2)};
+    const w = canvas.clientWidth, h = room();
+    const k = Math.min(w / plan.width, h / plan.height, 1.35);
+    view = {k, x: (w - plan.width * k) / 2, y: Math.max(0, (h - plan.height * k) / 2)};
     touched = false;
     place();
   }
@@ -516,9 +629,9 @@ function setupDiagram(board) {
   }
   function relayout() {
     // a largura conta o painel de detalhes: abrir o painel não pode trocar as peças de lugar
-    const w = $("dbody").clientWidth, h = canvas.clientHeight;
-    if (!w || !h) return;
-    plan = Diagram.layout(shown(), w, h - 44);
+    const w = $("dbody").clientWidth, h = room();
+    if (!w || h <= 0) return;
+    plan = Diagram.layout(shown(), w, h);
     render();
     if (!touched) fitView();
   }
@@ -564,12 +677,12 @@ function setupDiagram(board) {
       shut.id = "shut";
       shut.setAttribute("aria-label", "Fechar");
       // follow refaz o layout e a vista: sem fluxo, fechar não pode desfazer o zoom
-      shut.onclick = () => flow ? follow(-1) : choose(null);
+      shut.onclick = () => flow ? follow() : choose(null);
     }
     if (chosen) {
       const node = byId.get(chosen);
       el("h2", node.name, box);
-      el("div", [KINDS[node.kind]?.[0], node.group].filter(Boolean).join(" · "), box).className = "what";
+      el("div", [Diagram.typeOf(node), node.group].filter(Boolean).join(" · "), box).className = "what";
       if (node.responsibility) el("p", node.responsibility, box);
       for (const [title, mine, other] of [["Usa", "from", "to"], ["Usada por", "to", "from"]]) {
         const near = data.edges.filter(e => e[mine] === chosen);
@@ -578,9 +691,10 @@ function setupDiagram(board) {
         for (const e of near) {
           const item = el("li", undefined, list);
           goTo(e[other], byId.get(e[other]).name, item);
-          item.append(`: ${[e.label, ...e.details].filter(Boolean).join(", ") || "chamada de função"}`);
+          item.append(`: ${[e.label, ...e.details].filter(Boolean).join(", ") || "chamada de função"}${e.async ? " (mensagem)" : ""}`);
         }
       }
+      if (chosen === Diagram.SYSTEM) el("button", "Ver a arquitetura completa", box).onclick = () => follow();
       if (node.files?.length) {
         const list = section(node.kind === "external" || node.kind === "person" ? "Onde aparece no código" : "No código");
         for (const file of node.files) fileLink(file, el("li", undefined, list));
@@ -600,25 +714,29 @@ function setupDiagram(board) {
       }
     }
   }
+  const legend = () => ["Arraste para mover, role para aproximar e clique numa peça. A seta sai de quem chama; no vídeo, ela segue o dado.", ...Diagram.key(shown().edges)].join(" ");
   function choose(id) {
     // uma peça fora do fluxo desenhado: volta à arquitetura completa
-    if (id && flow && !flow.steps.some(s => s.component === id)) follow(-1);
+    if (id && flow && !flow.steps.some(s => s.component === id)) follow();
     chosen = id === chosen ? null : id;
     details();
     mark();
   }
-  function follow(index) {
-    flow = board.flows?.[index] ?? null;
+  // o número de um fluxo, "context" para a visão geral ou nada para a arquitetura completa
+  function follow(what = "") {
+    flow = board.flows?.[what] ?? null;
+    data = what === "context" ? context : full;
     chosen = null;
-    $("flow").value = flow ? index : "";
+    $("flow").value = what;
+    $("legend").textContent = legend();
     details();
     touched = false;
     relayout();
   }
 
-  $("flow").replaceChildren(new Option("Arquitetura completa", ""), ...(board.flows ?? []).map((f, i) => new Option(`Fluxo: ${f.name}`, i)));
-  $("flow").onchange = e => follow(e.target.value === "" ? -1 : Number(e.target.value));
-  $("legend").textContent = "Arraste para mover, role para aproximar e clique numa peça. A seta sai de quem chama; no vídeo, ela segue o dado." + (data.edges.some(e => !e.label) ? " Seta sem texto: chamada de função." : "") + (data.edges.some(e => e.dashed) ? " Seta tracejada: o código lido não mostra a ligação." : "");
+  $("flow").replaceChildren(new Option("Arquitetura completa", ""), ...(context ? [new Option("Visão geral", "context")] : []), ...(board.flows ?? []).map((f, i) => new Option(`Fluxo: ${f.name}`, i)));
+  $("flow").onchange = e => follow(e.target.value);
+  $("legend").textContent = legend();
 
   /* arrastar, rolar e pinçar */
   const pointers = new Map();
@@ -669,9 +787,9 @@ function setupDiagram(board) {
 
   /* exportar */
   // com um fluxo escolhido, o arquivo leva só o recorte dele
-  const file = extension => `${board.name}-arquitetura${flow ? `-fluxo-${board.flows.indexOf(flow) + 1}` : ""}.${extension}`;
+  const file = extension => `${board.name}-${data === context ? "visao-geral" : "arquitetura"}${flow ? `-fluxo-${board.flows.indexOf(flow) + 1}` : ""}.${extension}`;
   // o arquivo não depende do tamanho da janela de quem baixa
-  const sheet = () => Diagram.layout(shown(), 1600, 1000);
+  const sheet = () => Diagram.captioned(Diagram.layout(shown(), 1600, 1000), `${board.name}: ${$("flow").selectedOptions[0].text}`);
   async function copy(content, done) {
     try {
       await navigator.clipboard.write([new ClipboardItem(content)]);
@@ -724,5 +842,5 @@ function setupDiagram(board) {
     if (e.key === "Escape" && !$("diagram").hidden && !$("menu").matches(":popover-open")) $("shut")?.click();
   });
   new ResizeObserver(relayout).observe(canvas);
-  return {figure: theme => Diagram.paint(Diagram.layout(data, 1100, 800), theme)};
+  return {figure: theme => Diagram.paint(Diagram.layout(full, 1100, 800), theme)};
 }

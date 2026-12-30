@@ -33,11 +33,30 @@ class Folder(_Model):
 class Component(_Model):
     id: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
     name: str = Field(min_length=1, max_length=40)
-    kind: Literal["person", "screen", "service", "database", "queue", "job", "external"]
+    kind: Literal[
+        "person",
+        "screen",
+        "service",
+        "database",
+        "cache",
+        "storage",
+        "queue",
+        "job",
+        "gateway",
+        "cdn",
+        "external",
+    ]
     group: str = Field(
         default="",
         max_length=30,
         description="Parte do produto a que pertence. Vazio para pessoa e externo",
+    )
+    technology: str = Field(
+        default="", max_length=30, description='Com o que é feita: "React", "Redis"'
+    )
+    place: Literal["", "browser", "device", "server"] = Field(
+        default="",
+        description="Onde roda. device: app instalado ou linha de comando",
     )
     responsibility: str = Field(min_length=3, max_length=200)
     paths: list[str] = Field(
@@ -53,6 +72,10 @@ class Connection(_Model):
     target: str = Field(description="id do componente de destino")
     protocol: str = Field(min_length=1, max_length=40)
     data: str = Field(min_length=1, max_length=120, description="O que trafega")
+    mode: Literal["", "sync", "async"] = Field(
+        default="",
+        description="sync: quem chama espera a resposta. async: deixa a mensagem e segue",
+    )
     evidence: list[Evidence] = Field(min_length=1, max_length=8)
 
 

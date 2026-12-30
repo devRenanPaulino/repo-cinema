@@ -76,6 +76,16 @@ externo ficam sem group;
 - a seta sai de quem chama e chega em quem é usado. No file_map, "4 > 9" é 4 para 9, \
 nunca o contrário. Não ligue duas peças só porque os nomes combinam. protocol diz como \
 falam ("HTTP", "SQL", "chamada de função"); data, o que passa. Toda peça tem uma seta.
+- mode: sync se quem chama espera a resposta; async se deixa a mensagem e segue (fila, \
+evento, webhook). Cada fila ou tópico é uma peça, entre quem envia e quem recebe;
+- kind: cache, storage (arquivos), gateway (proxy ou balanceador) e cdn só se o código \
+ou a configuração do repositório mostrar. Nunca desenhe o que seria bom ter;
+- place: browser, device (app instalado ou linha de comando) ou server, conforme onde a \
+peça roda. technology: com o que ela é feita, se o repositório disser;
+- diga na responsibility se a peça guarda o dado original ou uma cópia que pode ser \
+refeita (cache, índice de busca), e de onde a cópia vem;
+- a visão geral sai sozinha de pessoas, sistema e serviços externos: o data dessas \
+setas precisa fazer sentido para quem não programa ("pedido de pagamento").
 """
 
 

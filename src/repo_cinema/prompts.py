@@ -103,7 +103,7 @@ invente funcionalidade.
 
 Capítulos, nesta ordem (topic):
 1. project: a primeira cena diz o nome, o que é e para quem serve, sem pergunta e sem \
-problema técnico. As seguintes mostram o que se faz com ele, se é preciso instalar ou \
+problema técnico, e mostra o produto em uso se houver imagem dele. As seguintes mostram o que se faz com ele, se é preciso instalar ou \
 pagar, e a pessoa do exemplo com o que ela quer. Sem código e sem nome de peça interna.
 2. overview: as partes do sistema, das mais próximas da pessoa às mais internas, e o \
 que cada uma resolve. Termine com a pergunta que o vídeo responde ("ela clica em \
@@ -113,20 +113,22 @@ sistema funciona para quem o usa; deploy e outras rotinas de equipe vão para ch
 Siga o exemplo de peça em peça: o que chega, o que ela faz e o que entrega. Diga o que \
 acontece quando falha. O fluxo principal mostra o resultado voltando à pessoa.
 4. data: o que é gravado, onde e o que não é.
-5. risk: até três, os mais graves, um por cena. Se o material mostrar, um deles é \
-perder o armazenamento principal. Comece pela dúvida de quem assiste ("e se o banco \
-cair?"), diga o que isso significa para a pessoa do exemplo, e então o motivo técnico \
-e, se houver, como perceber. Feche com uma cena de resumo: uma table com sintoma, onde \
-olhar e causa, a começar por "fiz e não apareceu".
-6. change: leve uma mudança pequena e real do arquivo, na tela, até o teste; diga como \
-rodar, como ela chega à produção e o que mais ela afeta. Sem peça nova: mostre o deploy com \
-bullets ou terminal. A última cena responde à pergunta do overview e mostra o estado \
-final do exemplo.
+5. change: leve uma mudança pequena e real do arquivo, na tela, até o teste; diga como \
+rodar e o que mais ela afeta. A última cena responde à pergunta do overview e mostra o \
+estado final do exemplo. Quem parar aqui já pode começar a trabalhar.
+6. risk (opcional para quem assiste): até três, os mais graves, um por cena. Se o \
+material mostrar, um deles é perder o armazenamento principal. Comece pela dúvida de \
+quem assiste ("e se o banco cair?"), diga o que isso significa para a pessoa do \
+exemplo, e então o motivo técnico e, se houver, como perceber. Feche com uma cena de \
+resumo: uma table com sintoma, onde olhar e causa, a começar por "fiz e não apareceu".
+7. release (opcional; só se o material mostrar): como a mudança chega à produção, sem \
+peça nova: terminal ou bullets.
 
 O que o material não mostrar (instalação, preço, testes, produção) fica de fora.
-Mire em 4 a 6 minutos: de 580 a 860 palavras, em 16 a 24 cenas de cerca de 36 \
-palavras; project e overview somam no máximo um quinto. Até 1150 palavras só com três fluxos que façam falta. Projeto pequeno pode \
-ter menos."""
+De project a change é o essencial: até 4 minutos, de 420 a 570 palavras, em 12 a 18 \
+cenas de cerca de 32 palavras; project e overview somam no máximo um quinto dele. \
+Com risk e release, até 6 minutos. Até 1150 palavras só com três fluxos que façam \
+falta. Projeto pequeno pode ter menos."""
 
 _SHORT = """Escreva o roteiro de um vídeo de cerca de 90 segundos que apresenta este projeto a \
 quem nunca ouviu falar dele. O material é a análise já conferida: não afirme sobre o \
@@ -185,6 +187,9 @@ Tela: escolha a frase que a cena precisa provar. Sem som, a tela deve mostrá-la
 acontecendo. Algo passa adiante: arrows. Muda de estado: table com antes e depois. É \
 aceito ou recusado: request com esse resultado. Code só se a linha acesa contém a ideia: a condição \
 que decide, não só a chamada. Depois do project, palavras soltas nunca são a tela toda.
+Table é a exceção, no máximo uma a cada quatro cenas: só para dados que mudam ou para \
+comparar. Se as células repetem a fala, desenhe o caminho (arrows) ou mostre a prova \
+(picture, code, terminal, request).
 Fala: "[1] O pedido fica pendente. [2] Pago, vira enviado." Tela: table "antes de \
 pagar, pendente"; "depois, enviado". Ruim: caixas Loja e Banco soltas.
 - title da cena: o objetivo dela ("Descobrir quem pede");
@@ -197,7 +202,7 @@ ligações seguidas: pule as peças que a fala não explica;
 focus, as que a fala cita;
 - panel: toma o lugar do diagrama. No project, só ele e bullets:
   request, uma rota que existe; terminal, um comando do projeto; table, dados com as \
-colunas do código, ou em palavras comuns no project e no resumo dos riscos; tree, onde \
+colunas do código, ou em palavras comuns no resumo dos riscos; tree, onde \
 as coisas ficam no repositório; number, um número do material. Valores de exemplo \
 podem ser inventados ("ana@exemplo.com"); rotas, campos, comandos e números, não."""
 

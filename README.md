@@ -21,7 +21,7 @@ O vídeo tem dois modos, que podem ficar no mesmo arquivo:
 | Modo | Duração | Para quem | Capítulos |
 |---|---|---|---|
 | Curto (padrão) | de 80 a 95 segundos | Quem quer saber se o projeto serve para si | projeto, partes, um fluxo, uma decisão |
-| Completo | de 4 a 6 minutos; até 8, com três fluxos que façam falta | Quem vai trabalhar no projeto | projeto, partes, até três fluxos, dados, riscos, como mudar |
+| Completo | essencial em até 4 minutos; com os opcionais, até 6 (8 com três fluxos que façam falta) | Quem vai trabalhar no projeto | projeto, partes, até três fluxos, dados, como mudar; no fim, opcionais, riscos e publicação |
 
 As cenas mostram o que ajuda a entender aquele ponto: peças do diagrama, código real com arquivo e linha, terminal, pedido e resposta HTTP, tabela, árvore de pastas, um número ou uma tela que o README mostra. Se o README não tiver imagem aproveitável, o vídeo segue sem ela.
 

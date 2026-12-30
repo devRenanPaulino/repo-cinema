@@ -17,16 +17,25 @@ MIN_WORDS_AFTER_MARK = 3
 MAX_STILL_SECONDS = 8
 # o completo só chega aqui com três fluxos que façam falta
 MAX_FULL_SECONDS = 8 * 60
+# o que dá para assistir sem os capítulos opcionais
+MAX_CORE_SECONDS = 4 * 60
+# capítulos que ficam no fim e podem ser pulados: falhas e publicação
+OPTIONAL_TOPICS = ("risk", "release")
+# uma tabela a cada tantas cenas; mais que isso, a tela só repete a fala
+SCENES_PER_TABLE = 4
 
 Mode = Literal["short", "full"]
-Topic = Literal["project", "overview", "flow", "decision", "data", "risk", "change"]
+Topic = Literal[
+    "project", "overview", "flow", "decision", "data", "change", "risk", "release"
+]
 
 
 @dataclass(frozen=True)
 class Format:
     """O que cada modo de vídeo exige."""
 
-    # a ordem em que a história é contada; todo tema precisa aparecer
+    # a ordem em que a história é contada; todo tema precisa aparecer, menos "release",
+    # que só existe quando o material mostra como o projeto é publicado
     topics: tuple[Topic, ...]
     # mais que isso dilui a história: os demais fluxos ficam no relatório
     max_flows: int
@@ -38,7 +47,10 @@ class Format:
 FORMATS: dict[Mode, Format] = {
     "short": Format(("project", "overview", "flow", "decision"), 1, 0, 100),
     "full": Format(
-        ("project", "overview", "flow", "data", "risk", "change"), 3, 4 * 60, 6 * 60
+        ("project", "overview", "flow", "data", "change", "risk", "release"),
+        3,
+        3 * 60,
+        6 * 60,
     ),
 }
 

@@ -79,3 +79,12 @@ def test_strips_and_icons_are_not_screens(size, useful):
 @pytest.mark.parametrize("target", [r"\\outro\pasta\a.png", "/%5C%5Coutro%5Cp%5Ca.png"])
 def test_picture_path_never_leads_to_another_machine(target):
     assert pictures.candidates(f"![a]({target})", "", "dono/projeto") == []
+
+
+def test_a_banner_can_be_a_screenshot_of_the_product():
+    # quem escreve o roteiro olha a imagem antes de usar; o nome não decide
+    readme = "![Tela do editor](.github/assets/banner-light.png)"
+
+    [found] = pictures.candidates(readme, "", "dono/nome")
+
+    assert found.path == ".github/assets/banner-light.png"

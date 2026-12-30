@@ -401,12 +401,13 @@ function toDrawio(plan) {
 }
 
 // o desenho vai dentro do endereço, depois do #: essa parte não é enviada ao site
-async function drawioLink(plan, name) {
+async function drawioLink(plan) {
   const packed = new Blob([encodeURIComponent(toDrawio(plan))]).stream().pipeThrough(new CompressionStream("deflate-raw"));
   const bytes = new Uint8Array(await new Response(packed).arrayBuffer());
   let text = "";
   for (const byte of bytes) text += String.fromCharCode(byte);
-  return `https://app.diagrams.net/?title=${encodeURIComponent(name)}.drawio#R${encodeURIComponent(btoa(text))}`;
+  // título fixo: o que vem antes do # chega ao site, e o nome do repositório pode ser sigiloso
+  return `https://app.diagrams.net/?title=arquitetura.drawio#R${encodeURIComponent(btoa(text))}`;
 }
 
 function toExcalidraw(plan) {
@@ -502,7 +503,8 @@ function setupDiagram(board) {
     if (held) drawing.querySelector(`[data-id="${held}"]`).focus();
   }
   function relayout() {
-    const {clientWidth: w, clientHeight: h} = canvas;
+    // a largura conta o painel de detalhes: abrir o painel não pode trocar as peças de lugar
+    const w = $("dbody").clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     plan = Diagram.layout(data, w, h - 44);
     render();
@@ -684,7 +686,7 @@ function setupDiagram(board) {
     if (page) page.opener = null;
     say(page ? done : "O navegador bloqueou a janela nova. Permita pop-ups para este arquivo ou use a opção de baixar.");
   }
-  act("drawio", async () => visit(await Diagram.drawioLink(sheet(), board.name),
+  act("drawio", async () => visit(await Diagram.drawioLink(sheet()),
     "O draw.io abre com o diagrama editável. O desenho vai no próprio endereço, sem envio a servidor."));
   act("drawiofile", () => save(Diagram.toDrawio(sheet()), "application/xml", "drawio"));
   act("excalidraw", async () => {

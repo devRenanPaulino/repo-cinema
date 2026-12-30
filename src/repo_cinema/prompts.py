@@ -123,7 +123,7 @@ quem assiste ("e se o banco cair?"), diga o que isso significa para a pessoa do 
 exemplo, e então o motivo técnico e, se houver, como perceber. Feche com uma cena de \
 resumo: uma table com sintoma, onde olhar e causa, a começar por "fiz e não apareceu".
 7. release (opcional; só se o material mostrar): como a mudança chega à produção, sem \
-peça nova: terminal ou bullets.
+peça nova: terminal com o comando, ou code ou tree com o arquivo que publica.
 
 O que o material não mostrar (instalação, preço, testes, produção) fica de fora.
 De project a change é o essencial: até 4 minutos, de 420 a 570 palavras, em 12 a 18 \

@@ -858,6 +858,17 @@ def test_scene_with_only_words_is_warned_after_the_introduction(
     assert any("Só palavras" in w for w in result["warnings"]) == warned
 
 
+def test_publication_shown_only_with_words_is_warned(analyzed):
+    scene = {**SCENE, "highlight": [], "bullets": ["imagem"]}
+    scene["narration"] = "[1] " + SCENE["narration"]
+    release = {"topic": "release", "title": "Publicação", "scenes": [scene]}
+
+    result = validate(analyzed, lambda d: d["chapters"].append(release))
+
+    assert result["valid"], result["errors"]
+    assert any("Só palavras" in w for w in result["warnings"])
+
+
 def long_chapter(data, topic, scenes):
     [chapter] = [c for c in data["chapters"] if c["topic"] == topic]
     chapter["scenes"] = [{**SCENE, "narration": "uma " * 55}] * scenes

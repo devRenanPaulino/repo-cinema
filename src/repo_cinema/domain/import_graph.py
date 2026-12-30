@@ -8,10 +8,14 @@ from collections import defaultdict
 from collections.abc import Callable
 from pathlib import PurePosixPath
 
+from repo_cinema.domain import js_modules
 from repo_cinema.domain.source_file import ParsedFile
 
 # um nome declarado em mais lugares que isto não diz a qual deles se refere
 MAX_DECLARERS = 5
+# arquivos de repasse percorridos atrás de um nome: largura e profundidade
+MAX_BARREL = 500
+MAX_FORWARD_DEPTH = 10
 # métodos da biblioteca padrão que quase todo tipo tem: o nome não diz de quem é
 COMMON_METHODS = frozenset(
     """
@@ -155,6 +159,9 @@ def _namespaces(family: str, files: dict[str, ParsedFile]) -> dict[str, set[str]
         for name in parsed.declares:
             declared[_join(parsed.package, name)].add(path)
 
+    def namespaces_of(parsed: ParsedFile) -> list[str]:
+        return sorted(parsed.namespaces) or [parsed.package]
+
     everywhere = [
         item.target
         for parsed in files.values()
@@ -178,10 +185,11 @@ def _namespaces(family: str, files: dict[str, ParsedFile]) -> dict[str, set[str]
 
     links: dict[str, set[str]] = defaultdict(set)
     for path, parsed in files.items():
-        visible = [parsed.package, *everywhere]
+        visible = [*namespaces_of(parsed), *everywhere]
         if family == "cs":
-            parts = parsed.package.split(".")
-            visible += [".".join(parts[:n]) for n in range(1, len(parts))]
+            for namespace in namespaces_of(parsed)[:MAX_NAMESPACES]:
+                parts = namespace.split(".")[:20]
+                visible += [".".join(parts[:n]) for n in range(1, len(parts))]
 
         aliases: dict[str, str] = {}
         for item in parsed.imports:
@@ -201,7 +209,8 @@ def _namespaces(family: str, files: dict[str, ParsedFile]) -> dict[str, set[str]
             owners = extensions.get(name, set())
             # o "using" pode ser implícito: basta o nome ser de um arquivo só
             if len(owners) > 1:
-                owners = {p for p in owners if files[p].package in set(visible)}
+                seen_here = set(visible)
+                owners = {p for p in owners if files[p].namespaces & seen_here}
             if len(owners) == 1:
                 links[path] |= owners
         for name in parsed.names:
@@ -245,14 +254,17 @@ def _declarers(declared: dict[str, set[str]], name: str) -> set[str]:
 
 
 def _by_suffix(by_name: dict[str, list[str]], written: str, importer: str) -> set[str]:
-    wanted = written.lstrip("./")
-    candidates = by_name.get(PurePosixPath(wanted).name, ())
+    """Arquivo de um require: o caminho escrito, ou o único que termina como ele."""
+    exact = js_modules.join(_folder(importer), written.lstrip("/"))
+    if exact and exact in by_name.get(PurePosixPath(exact).name, ()):
+        return {exact}
+
+    parts = [p for p in written.split("/") if p not in ("", ".", "..")]
+    wanted = "/".join(parts)
+    candidates = by_name.get(parts[-1], ()) if parts else ()
     matches = [p for p in candidates if p == wanted or p.endswith(f"/{wanted}")]
-    if not wanted or not matches:
-        return set()
-    base = _folder(importer)
-    near = [p for p in matches if _folder(p).startswith(base)]
-    return set((near or matches)[:1])
+    # com vários parecidos, escolher um seria adivinhar
+    return set(matches) if len(matches) == 1 else set()
 
 
 # Rust: o caminho do módulo acompanha as pastas
@@ -274,7 +286,18 @@ def _rust(files: dict[str, ParsedFile], crates: dict[str, str]) -> dict[str, set
             and (target := _module_file(files, _join_path(children[path], i.target)))
         }
 
+    # cada caminho é procurado uma vez: sem isso, vários "pub use x::*" que não
+    # existem se chamam uns aos outros e o custo cresce exponencialmente
+    located: dict[tuple[str, str], str | None] = {}
+
     def locate(path: str, written: str, depth: int = 0) -> str | None:
+        key = (path, written)
+        if key not in located:
+            located[key] = None  # em andamento: corta o ciclo
+            located[key] = search(path, written, depth)
+        return located[key]
+
+    def search(path: str, written: str, depth: int) -> str | None:
         head, *rest = written.split(".")
         root = next((r for r in roots if path.startswith(f"{r}/") or not r), "")
         if head == "crate":
@@ -313,18 +336,27 @@ def _rust(files: dict[str, ParsedFile], crates: dict[str, str]) -> dict[str, set
         if not names or depth >= 4 or names[0] in files[current].declares:
             return current
         name = names[0]
-        forwards = [i for i in files[current].imports if i.exported]
-        for item in forwards:
+        forwards = exported.get(current, ([], []))
+        for item in forwards[0]:
             if item.names and item.names[0][0] == name:
                 target = locate(current, item.target, depth + 1)
                 if target is None:
                     return current
                 return follow(target, names[1:], depth + 1)
-        for item in [i for i in forwards if i.wildcard][:20]:
+        for item in forwards[1][:MAX_BARREL]:
             target = locate(current, item.target, depth + 1)
             if target and name in files[target].declares:
                 return target
         return current
+
+    # por arquivo: os "pub use" com nome e os com "*"
+    exported = {
+        path: (
+            [i for i in parsed.imports if i.exported and i.names],
+            [i for i in parsed.imports if i.exported and i.wildcard],
+        )
+        for path, parsed in files.items()
+    }
 
     links: dict[str, set[str]] = defaultdict(set)
     for path, parsed in files.items():
@@ -419,20 +451,24 @@ def _follow(
     current: str,
     name: str,
     seen: set[str],
+    depth: int = 0,
 ) -> str | None:
     """Arquivo que define o nome pedido a "current", ou None se não der para saber."""
-    if current not in files or current in seen or len(seen) > 30:
+    # "seen" só evita ciclo e largura; a profundidade é contada à parte
+    if current not in files or current in seen or depth > MAX_FORWARD_DEPTH:
+        return None
+    if len(seen) >= MAX_BARREL:
         return None
     seen.add(current)
     if name in files[current].declares:
         return current
     for target, names in forwards.get(current, ()):
         if names is None:
-            if found := _follow(files, forwards, target, name, seen):
+            if found := _follow(files, forwards, target, name, seen, depth + 1):
                 return found
         elif name in names:
             original = names[name]
-            found = _follow(files, forwards, target, original, set(seen))
+            found = _follow(files, forwards, target, original, set(seen), depth + 1)
             return found or target
     return None
 

@@ -3,6 +3,7 @@
 from pathlib import PurePosixPath
 
 from repo_cinema.domain import facts, file_rules, import_graph, js_modules
+from repo_cinema.domain.source_file import ParsedFile
 from repo_cinema.infra import file_system, import_parser
 from repo_cinema.services import mapping
 from repo_cinema.services.repository import Project
@@ -14,7 +15,9 @@ def graph_of(project: Project) -> dict[str, set[str]]:
         return cached
 
     inventory = mapping.inventory_of(project)
-    texts: dict[str, str] = {}
+    # só o Python é guardado em texto, porque é relido; o resto é lido e descartado
+    python: dict[str, str] = {}
+    parsed: dict[str, ParsedFile] = {}
 
     def read(path: str) -> str | None:
         source = inventory.files.get(path)
@@ -55,8 +58,12 @@ def graph_of(project: Project) -> dict[str, set[str]]:
             continue
         suffix = PurePosixPath(path).suffix.lower()
         supported = suffix == ".py" or suffix in import_parser.SUFFIXES
-        if supported and (text := read(path)) is not None:
-            texts[path] = text
+        if not supported or (text := read(path)) is None:
+            continue
+        if suffix == ".py":
+            python[path] = text
+        elif (found := import_parser.parse(suffix, text)) is not None:
+            parsed[path] = found
 
     aliases = [
         alias
@@ -66,14 +73,6 @@ def graph_of(project: Project) -> dict[str, set[str]]:
     ]
     index = facts.FileIndex(inventory.files, aliases, packages)
 
-    python: dict[str, str] = {}
-    parsed = {}
-    for path, text in texts.items():
-        suffix = PurePosixPath(path).suffix.lower()
-        if suffix == ".py":
-            python[path] = text
-        elif (found := import_parser.parse(suffix, text)) is not None:
-            parsed[path] = found
     graph = facts.python_links(python, index)
     graph |= import_graph.resolve(
         parsed,

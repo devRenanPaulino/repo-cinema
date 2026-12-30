@@ -398,3 +398,205 @@ def test_python_package_reexports_lead_to_the_defining_module(tmp_path):
     assert found["a.py"] == {"shop/models.py", "shop/money.py"}
     assert found["b.py"] == {"shop/__init__.py"}
     assert found["c.py"] == {"shop/cli.py"}
+
+
+# casos que a revisão do código reproduziu: não podem voltar
+
+CRATE = '[package]\nname = "app"\n'
+
+
+def test_many_rust_globs_to_missing_modules_stay_fast(tmp_path):
+    lines = "".join(f"pub use crate::a{i}::*;\n" for i in range(3000))
+    started = time.monotonic()
+
+    graph(tmp_path, {"Cargo.toml": CRATE, "src/lib.rs": lines})
+
+    assert time.monotonic() - started < 10
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("Cargo.toml", CRATE + "bin = 5\n"),
+        ("Cargo.toml", "bin = true\n" + CRATE),
+        ("Cargo.toml", CRATE + "lib = 5\n"),
+        ("Cargo.toml", CRATE + "[lib]\npath = 5\n"),
+        ("Cargo.toml", "package = 5\n"),
+        ("Cargo.toml", "[package]\nname = 5\n"),
+        ("package.json", '{"name": 5}'),
+        ("package.json", '{"name": "a", "exports": 5, "main": 5}'),
+        ("package.json", '{"name": "a", "exports": {".": [5]}}'),
+        ("tsconfig.json", '{"compilerOptions": 5, "extends": 5}'),
+        ("tsconfig.json", '{"compilerOptions": {"paths": 5, "baseUrl": 5}}'),
+        ("tsconfig.json", '{"compilerOptions": {"paths": {"a": 5}}}'),
+        ("tsconfig.json", '{"extends": [5, {}]}'),
+    ],
+)
+def test_wrong_types_in_manifests_do_not_break_the_reading(tmp_path, name, text):
+    found = graph(tmp_path, {name: text, "a.py": "import b\n", "b.py": ""})
+
+    assert found["a.py"] == {"b.py"}
+
+
+@pytest.mark.parametrize(
+    ("barrel", "line", "leaf", "use", "suffix"),
+    [
+        ("index.ts", 'export * from "./m{}"\n', "export const n{} = 1\n",
+         'import {{ n49 }} from "./index"\n', "ts"),
+        ("index.dart", "export 'm{}.dart';\n", "class N{} {{}}\n",
+         "import 'index.dart';\nvar x = N49();\n", "dart"),
+        ("__init__.py", "from .m{} import *\n", "def n{}():\n    pass\n",
+         "from . import n49\n", "py"),
+    ],
+)  # fmt: skip
+def test_large_barrels_reach_the_last_file(tmp_path, barrel, line, leaf, use, suffix):
+    files = {f"pkg/m{i}.{suffix}": leaf.format(i) for i in range(50)}
+    files[f"pkg/{barrel}"] = "".join(line.format(i) for i in range(50))
+    files[f"pkg/use.{suffix}"] = use
+
+    assert graph(tmp_path, files)[f"pkg/use.{suffix}"] == {f"pkg/m49.{suffix}"}
+
+
+def test_exact_and_overlapping_aliases(tmp_path):
+    found = graph(
+        tmp_path,
+        {
+            "tsconfig.json": (
+                '{"compilerOptions": {"paths": {"@app": ["./main.ts"],'
+                ' "react": ["./shim.ts"], "a*a": ["./main.ts"]}}}'
+            ),
+            "main.ts": "",
+            "shim.ts": "",
+            "no.ts": 'import "@app/other"\nimport "react-dom"\nimport "a"\n',
+            "yes.ts": 'import "@app"\n',
+        },
+    )
+
+    assert "no.ts" not in found
+    assert found["yes.ts"] == {"main.ts"}
+
+
+@pytest.mark.parametrize(
+    ("files", "written"),
+    [
+        (
+            {"tsconfig.json": '{"compilerOptions": {"baseUrl": "src"}}'},
+            "c/B",
+        ),
+        (
+            {
+                "tsconfig.json": '{"extends": ["./tsconfig.base.json"]}',
+                "tsconfig.base.json": (
+                    '{"compilerOptions": {"paths": {"~/*": ["./src/c/*"]}}}'
+                ),
+            },
+            "~/B",
+        ),
+        (
+            {
+                "tsconfig.base.json": '{"compilerOptions": {"baseUrl": "./src"}}',
+                "web/tsconfig.json": (
+                    '{"extends": "../tsconfig.base.json",'
+                    ' "compilerOptions": {"paths": {"~/*": ["c/*"]}}}'
+                ),
+            },
+            "~/B",
+        ),
+        (
+            {
+                "src/package.json": (
+                    '{"name": "@acme/ui", "exports": {"./*": "./c/*.ts"}}'
+                )
+            },
+            "@acme/ui/B",
+        ),
+    ],
+    ids=["baseUrl", "extends-list", "inherited-baseUrl", "exports-wildcard"],
+)
+def test_common_configuration_shapes(tmp_path, files, written):
+    files |= {"src/c/B.ts": "", "web/page.ts": f'import "{written}"\n'}
+
+    assert graph(tmp_path, files)["web/page.ts"] == {"src/c/B.ts"}
+
+
+def test_php_require_follows_the_written_path(tmp_path):
+    found = graph(
+        tmp_path,
+        {
+            "config.php": "<?php\n",
+            "a/config.php": "<?php\n",
+            "a/b/config.php": "<?php\n",
+            "a/b/x.php": "<?php require '../config.php';\n",
+            "z/x.php": "<?php require __DIR__.'/../config.php';\n",
+            "app/page.php": "<?php require 'views/top.php';\n",
+            "application/views/top.php": "<?php\n",
+            "lib/views/top.php": "<?php\n",
+        },
+    )
+
+    assert found["a/b/x.php"] == {"a/config.php"}
+    assert found["z/x.php"] == {"config.php"}
+    # dois candidatos e nenhum é o caminho escrito: não se adivinha
+    assert "app/page.php" not in found
+
+
+def test_typescript_import_equals_require(tmp_path):
+    found = graph(tmp_path, {"b.ts": "", "a.ts": 'import b = require("./b")\n'})
+
+    assert found["a.ts"] == {"b.ts"}
+
+
+def test_csharp_keeps_the_namespace_of_each_declaration(tmp_path):
+    found = graph(
+        tmp_path,
+        {
+            "two.cs": (
+                "namespace A { class X {} }\nnamespace M { class W {} }\n"
+                "namespace B { class Y {} }\n"
+            ),
+            "use.cs": "using A;\nclass U { X x; }\n",
+        },
+    )
+
+    assert found["use.cs"] == {"two.cs"}
+
+
+def test_go_declarations_with_several_names(tmp_path):
+    found = graph(
+        tmp_path,
+        {
+            "go.mod": "module m\n",
+            "p/p.go": "package p\n",
+            "p/vars.go": "package p\n\nvar A, B, C = 1, 2, 3\n",
+            "p/consts.go": "package p\n\nconst (\n\tD, E, F = 1, 2, 3\n)\n",
+            "use.go": 'package main\n\nimport "m/p"\n\nvar x = p.B + p.E\n',
+        },
+    )
+
+    assert found["use.go"] == {"p/vars.go", "p/consts.go"}
+
+
+def test_kotlin_top_level_property(tmp_path):
+    found = graph(
+        tmp_path,
+        {
+            "a/Limits.kt": "package a\n\nval FIRST = 0\nval LIMIT = 1\nval Z = 2\n",
+            "b/Use.kt": "package b\n\nimport a.LIMIT\n\nval x = LIMIT\n",
+        },
+    )
+
+    assert found["b/Use.kt"] == {"a/Limits.kt"}
+
+
+def test_java_static_wildcard_import(tmp_path):
+    found = graph(
+        tmp_path,
+        {
+            "a/B.java": "package a;\nclass B { static void f() {} }\n",
+            "c/C.java": (
+                "package c;\nimport static a.B.*;\nclass C { void g() { f(); } }\n"
+            ),
+        },
+    )
+
+    assert found["c/C.java"] == {"a/B.java"}

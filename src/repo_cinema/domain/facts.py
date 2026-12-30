@@ -7,7 +7,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable
 from pathlib import PurePosixPath
 
-from repo_cinema.domain import file_rules, js_modules
+from repo_cinema.domain import file_rules, import_graph, js_modules
 
 _JS_SUFFIXES = (".ts", ".tsx", ".js", ".jsx")
 
@@ -123,7 +123,8 @@ def rust_crates(folder: str, text: str, paths: Iterable[str]) -> dict[str, str]:
     if not isinstance(name, str):
         return {}
 
-    declared = [data.get("lib"), *(data.get("bin") or [])]
+    bins = data.get("bin")
+    declared = [data.get("lib"), *(bins if isinstance(bins, list) else [])]
     written = [d["path"] for d in declared if isinstance(d, dict) and "path" in d]
     for relative in [*written, "src/lib.rs", "src/main.rs"]:
         root = js_modules.join(folder, str(relative))
@@ -207,9 +208,12 @@ def _python_module(
 
 
 def _python_follow(
-    module_of: Callable, current: str, name: str, seen: set
+    module_of: Callable, current: str, name: str, seen: set, depth: int = 0
 ) -> str | None:
-    if current in seen or len(seen) > 10 or (module := module_of(current)) is None:
+    # "seen" só evita ciclo e largura; a profundidade é contada à parte
+    if current in seen or depth > import_graph.MAX_FORWARD_DEPTH:
+        return None
+    if len(seen) >= import_graph.MAX_BARREL or (module := module_of(current)) is None:
         return None
     seen.add(current)
     declared, named, stars = module
@@ -217,9 +221,10 @@ def _python_follow(
         return current
     if name in named:
         target, original = named[name]
-        return _python_follow(module_of, target, original, seen) or target
-    for target in stars[:50]:
-        if found := _python_follow(module_of, target, name, seen):
+        found = _python_follow(module_of, target, original, seen, depth + 1)
+        return found or target
+    for target in stars[: import_graph.MAX_BARREL]:
+        if found := _python_follow(module_of, target, name, seen, depth + 1):
             return found
     return None
 
@@ -294,9 +299,9 @@ def _alias_target(path: str, module: str, index: FileIndex) -> str | None:
     for alias in index.aliases:
         if alias.scope and not path.startswith(f"{alias.scope}/"):
             continue
-        if not (module.startswith(alias.prefix) and module.endswith(alias.suffix)):
+        middle = js_modules.wildcard(module, alias.prefix, alias.suffix, alias.exact)
+        if middle is None:
             continue
-        middle = module[len(alias.prefix) : len(module) - len(alias.suffix) or None]
         for target in alias.targets:
             found = _javascript_file(path, target.replace("*", middle), index, True)
             if found:
@@ -312,6 +317,13 @@ def _alias_target(path: str, module: str, index: FileIndex) -> str | None:
     folder, entries = package
     rest = "/".join(parts[size:])
     candidates = [entries.get(rest)]
+    # "exports": {"./*": "./src/*.tsx"}
+    for key, value in entries.items():
+        prefix, star, suffix = key.partition("*")
+        if star and rest:
+            middle = js_modules.wildcard(rest, prefix, suffix, exact=False)
+            if middle is not None:
+                candidates.append(value.replace("*", middle))
     bases = [rest, f"src/{rest}"] if rest else ["index", "src/index"]
     candidates += [js_modules.join(folder, b) for b in bases]
     for candidate in candidates:

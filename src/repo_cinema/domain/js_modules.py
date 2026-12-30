@@ -23,6 +23,8 @@ class Alias:
     prefix: str
     suffix: str
     targets: tuple[str, ...]
+    # padrão sem "*": só vale para o nome escrito
+    exact: bool = False
 
 
 def load(text: str) -> dict:
@@ -50,38 +52,62 @@ def join(folder: str, relative: str) -> str | None:
 def aliases_of(path: str, configs: dict[str, dict]) -> list[Alias]:
     """Apelidos de um tsconfig, herdando do "extends" relativo."""
     scope = _folder(path)
-    paths: dict = {}
-    base = scope
-    current, seen = path, set()
-    while current in configs and current not in seen:
+    paths: dict | None = None
+    paths_folder = scope
+    base_url: str | None = None
+
+    # o arquivo vem antes do que ele estende; numa lista, o último item vale mais.
+    # "paths" e "baseUrl" se herdam separados, cada um relativo a quem o declarou
+    pending, seen = [path], set()
+    while pending and len(seen) < 50:
+        current = pending.pop()
+        if current in seen or current not in configs:
+            continue
         seen.add(current)
         data = configs[current]
         options = data.get("compilerOptions")
         options = options if isinstance(options, dict) else {}
-        if isinstance(options.get("paths"), dict):
-            paths = options["paths"]
-            url = options.get("baseUrl")
-            url = url if isinstance(url, str) else "."
-            base = join(_folder(current), url) or ""
-            break
-        parent = data.get("extends")
-        if not isinstance(parent, str) or not parent.startswith("."):
-            break
-        parent = parent if parent.endswith(".json") else f"{parent}.json"
-        current = join(_folder(current), parent) or ""
+        if paths is None and isinstance(options.get("paths"), dict):
+            paths, paths_folder = options["paths"], _folder(current)
+        if base_url is None and isinstance(options.get("baseUrl"), str):
+            base_url = join(_folder(current), options["baseUrl"])
 
+        parents = data.get("extends")
+        for parent in parents if isinstance(parents, list) else [parents]:
+            # pacote do npm fica de fora
+            if isinstance(parent, str) and parent.startswith("."):
+                parent = parent if parent.endswith(".json") else f"{parent}.json"
+                pending.append(join(_folder(current), parent) or "")
+
+    base = paths_folder if base_url is None else base_url
     aliases = []
-    for pattern, values in list(paths.items())[:MAX_ALIASES]:
+    for pattern, values in list((paths or {}).items())[:MAX_ALIASES]:
         if not isinstance(values, list):
             continue
-        prefix, _, suffix = pattern.partition("*")
+        prefix, star, suffix = pattern.partition("*")
         targets = tuple(
             found
             for value in values
             if isinstance(value, str) and (found := join(base, value)) is not None
         )
-        aliases.append(Alias(scope, prefix, suffix, targets))
+        aliases.append(Alias(scope, prefix, suffix, targets, exact=not star))
+
+    # só com "baseUrl", todo caminho sem "./" pode partir dele
+    if base_url is not None:
+        everything = f"{base_url}/*" if base_url else "*"
+        aliases.append(Alias(scope, "", "", (everything,)))
     return aliases
+
+
+def wildcard(text: str, prefix: str, suffix: str, exact: bool) -> str | None:
+    """O trecho que o "*" do padrão cobre, ou None se o texto não casar."""
+    if exact:
+        return "" if text == prefix else None
+    if len(text) < len(prefix) + len(suffix):
+        return None
+    if not (text.startswith(prefix) and text.endswith(suffix)):
+        return None
+    return text[len(prefix) : len(text) - len(suffix)]
 
 
 def package_entries(folder: str, manifest: dict) -> tuple[str, dict[str, str]] | None:

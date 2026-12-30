@@ -119,7 +119,12 @@ def _go(root: Node, parsed: ParsedFile) -> None:
             # só o que está no nível do pacote pode ser usado por outro arquivo
             outside = [a for a in ancestors[1:] if not a.endswith(GROUPS)]
             if not outside:
-                parsed.declares.add(_text(node.child_by_field_name("name")))
+                # "var A, B = 1, 2" tem vários nomes (e as vírgulas no mesmo campo)
+                parsed.declares.update(
+                    _text(name)
+                    for name in node.children_by_field_name("name")
+                    if name.is_named
+                )
         elif kind == "selector_expression":
             operand = node.child_by_field_name("operand")
             if operand is not None and operand.type == "identifier":
@@ -154,10 +159,21 @@ _CS_NAMESPACES = frozenset(
 
 
 def _csharp(root: Node, parsed: ParsedFile) -> None:
+    # namespaces abertos no ponto atual: (profundidade, nome completo)
+    scopes: list[tuple[int, str]] = []
     for node, ancestors, field in _walk(root):
         kind = node.type
+        while scopes and scopes[-1][0] >= len(ancestors):
+            scopes.pop()
+        scope = scopes[-1][1] if scopes else ""
         if kind in _CS_NAMESPACES:
-            parsed.package = _text(node.child_by_field_name("name"))
+            name = _text(node.child_by_field_name("name"))
+            name = f"{scope}.{name}" if scope else name
+            if len(name) <= MAX_NAME:
+                parsed.namespaces.add(name)
+                # "namespace X;" vale para o resto do arquivo
+                file_wide = kind == "file_scoped_namespace_declaration"
+                scopes.append((-1 if file_wide else len(ancestors), name))
         elif kind == "using_directive":
             names = [
                 c
@@ -176,7 +192,8 @@ def _csharp(root: Node, parsed: ParsedFile) -> None:
             )
         # tipo dentro de outro ("Create.Command") só se alcança pelo de fora
         elif kind in _CS_TYPES and not _CS_TYPES.intersection(ancestors):
-            parsed.declares.add(_text(node.child_by_field_name("name")))
+            name = _text(node.child_by_field_name("name"))
+            parsed.declares.add(f"{scope}.{name}" if scope else name)
         elif kind == "method_declaration" and _is_extension(node):
             parsed.members.add(_text(node.child_by_field_name("name")))
         elif kind == "invocation_expression":
@@ -233,7 +250,9 @@ def _java(root: Node, parsed: ParsedFile) -> None:
             parsed.package = _text(_child(node, "scoped_identifier", "identifier"))
         elif kind == "import_declaration":
             name = _text(_child(node, "scoped_identifier", "identifier"))
-            wildcard = _child(node, "asterisk") is not None
+            # "import static a.B.*" traz os membros de B: a ligação é com B
+            static = any(c.type == "static" for c in node.children)
+            wildcard = not static and _child(node, "asterisk") is not None
             parsed.imports.append(Import(name, wildcard=wildcard))
         elif kind in _JAVA_TYPES and not _JAVA_TYPES.intersection(ancestors):
             parsed.declares.add(_text(node.child_by_field_name("name")))
@@ -262,6 +281,13 @@ def _kotlin(root: Node, parsed: ParsedFile) -> None:
             parsed.declares.add(_text(name))
         elif kind == "function_declaration" and ancestors[-1] == "source_file":
             parsed.declares.add(_text(node.child_by_field_name("name")))
+        elif kind == "property_declaration" and ancestors[-1] == "source_file":
+            for child in node.named_children:
+                if child.type == "variable_declaration":
+                    parsed.declares.add(_text(_child(child, "identifier")))
+                elif child.type == "multi_variable_declaration":
+                    for item in child.named_children:
+                        parsed.declares.add(_text(_child(item, "identifier")))
         elif kind == "identifier" and ancestors[-1] in (
             "user_type",
             "call_expression",
@@ -406,9 +432,11 @@ def _rust(root: Node, parsed: ParsedFile) -> None:
                         exported=public,
                     )
                 )
-        elif kind in ("scoped_identifier", "scoped_type_identifier"):
-            if ancestors[-1] not in _RUST_PATH_PARENTS:
-                parsed.qualified.add(("", _text(node).replace("::", ".")))
+        elif (
+            kind in ("scoped_identifier", "scoped_type_identifier")
+            and ancestors[-1] not in _RUST_PATH_PARENTS
+        ):
+            parsed.qualified.add(("", _text(node).replace("::", ".")))
 
 
 def _is_public(node: Node) -> bool:
@@ -635,6 +663,11 @@ def _js_import(
 ) -> None:
     source = node.child_by_field_name("source")
     if source is None:
+        # "import b = require('./b')", do TypeScript
+        required = _child(node, "import_require_clause")
+        text = None if required is None else _child(required, "string")
+        if text is not None:
+            parsed.imports.append(Import(_js_string(text), wildcard=True))
         return
     module = _js_string(source)
     clause = _child(node, "import_clause")

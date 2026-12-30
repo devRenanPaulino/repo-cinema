@@ -22,6 +22,8 @@ class ParsedFile:
     # "js", "go", "cs", "jvm", "php", "rust", "ruby", "dart" ou "swift"
     family: str
     package: str = ""
+    # C#: um arquivo pode ter vários; lá "declares" já vem com o namespace
+    namespaces: set[str] = field(default_factory=set)
     declares: set[str] = field(default_factory=set)
     imports: list[Import] = field(default_factory=list)
     # nomes usados sem qualificador

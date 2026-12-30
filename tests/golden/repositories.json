@@ -1,0 +1,333 @@
+{
+  "about": "Ligações conferidas à mão no código de cada repositório, no commit indicado. Cada uma é um arquivo que usa outro.",
+  "repositories": [
+    {
+      "name": "full-stack-fastapi-template",
+      "url": "https://github.com/fastapi/full-stack-fastapi-template",
+      "commit": "7578e890e346fad139e34ce8900fd6b72ef7ccb1",
+      "kind": "moderno",
+      "language": "Python",
+      "expected": [
+        [
+          "backend/app/api/routes/login.py",
+          "backend/app/crud.py"
+        ],
+        [
+          "backend/app/api/routes/login.py",
+          "backend/app/api/deps.py"
+        ],
+        [
+          "backend/app/api/routes/login.py",
+          "backend/app/core/security.py"
+        ],
+        [
+          "backend/app/api/routes/login.py",
+          "backend/app/core/config.py"
+        ],
+        [
+          "backend/app/api/routes/login.py",
+          "backend/app/models.py"
+        ],
+        [
+          "backend/app/api/routes/login.py",
+          "backend/app/utils.py"
+        ]
+      ]
+    },
+    {
+      "name": "wild-workouts-go-ddd-example",
+      "url": "https://github.com/ThreeDotsLabs/wild-workouts-go-ddd-example",
+      "commit": "8ecfcdf05b1462c4757bd2dcac9086c78e9f7791",
+      "kind": "microsserviços no mesmo repositório",
+      "language": "Go",
+      "expected": [
+        [
+          "internal/trainings/service/service.go",
+          "internal/common/client/grpc.go"
+        ],
+        [
+          "internal/trainings/service/service.go",
+          "internal/common/metrics/dummy.go"
+        ],
+        [
+          "internal/trainings/service/service.go",
+          "internal/trainings/adapters/trainer_grpc.go"
+        ],
+        [
+          "internal/trainings/service/service.go",
+          "internal/trainings/adapters/users_grpc.go"
+        ],
+        [
+          "internal/trainings/service/service.go",
+          "internal/trainings/adapters/trainings_firestore_repository.go"
+        ],
+        [
+          "internal/trainings/service/service.go",
+          "internal/trainings/app/app.go"
+        ]
+      ]
+    },
+    {
+      "name": "CleanArchitecture",
+      "url": "https://github.com/jasontaylordev/CleanArchitecture",
+      "commit": "daf46a6d250f85cf27e0489229f05cd3ccdde891",
+      "kind": "camadas",
+      "language": "C#",
+      "expected": [
+        [
+          "src/Application/TodoItems/Commands/CreateTodoItem/CreateTodoItem.cs",
+          "src/Domain/Entities/TodoItem.cs"
+        ],
+        [
+          "src/Application/TodoItems/Commands/CreateTodoItem/CreateTodoItem.cs",
+          "src/Application/Common/Interfaces/IApplicationDbContext.cs"
+        ],
+        [
+          "src/Web/Endpoints/TodoItems.cs",
+          "src/Application/TodoItems/Commands/CreateTodoItem/CreateTodoItem.cs"
+        ],
+        [
+          "src/Web/Endpoints/TodoItems.cs",
+          "src/Application/TodoItems/Commands/DeleteTodoItem/DeleteTodoItem.cs"
+        ],
+        [
+          "src/Web/Endpoints/TodoItems.cs",
+          "src/Application/TodoItems/Commands/UpdateTodoItem/UpdateTodoItem.cs"
+        ],
+        [
+          "src/Web/Endpoints/TodoItems.cs",
+          "src/Application/TodoItems/Commands/UpdateTodoItemDetail/UpdateTodoItemDetail.cs"
+        ],
+        [
+          "src/Web/Program.cs",
+          "src/Infrastructure/DependencyInjection.cs"
+        ],
+        [
+          "src/Web/Program.cs",
+          "src/Web/DependencyInjection.cs"
+        ],
+        [
+          "src/Web/Program.cs",
+          "src/ServiceDefaults/Extensions.cs"
+        ]
+      ]
+    },
+    {
+      "name": "laravel-realworld-example-app",
+      "url": "https://github.com/gothinkster/laravel-realworld-example-app",
+      "commit": "e45c37c8a5f57131c9d239f1fc104c227e66b6ee",
+      "kind": "legado",
+      "language": "PHP",
+      "expected": [
+        [
+          "app/Http/Controllers/Api/ArticleController.php",
+          "app/Article.php"
+        ],
+        [
+          "app/Http/Controllers/Api/ArticleController.php",
+          "app/Tag.php"
+        ],
+        [
+          "app/Http/Controllers/Api/ArticleController.php",
+          "app/Http/Controllers/Api/ApiController.php"
+        ],
+        [
+          "app/Http/Controllers/Api/ArticleController.php",
+          "app/Http/Requests/Api/CreateArticle.php"
+        ],
+        [
+          "app/Http/Controllers/Api/ArticleController.php",
+          "app/RealWorld/Filters/ArticleFilter.php"
+        ],
+        [
+          "app/Http/Controllers/Api/ArticleController.php",
+          "app/RealWorld/Transformers/ArticleTransformer.php"
+        ],
+        [
+          "app/Http/Controllers/Api/ArticleController.php",
+          "app/RealWorld/Paginate/Paginate.php"
+        ],
+        [
+          "routes/api.php",
+          "app/Http/Controllers/Api/AuthController.php"
+        ],
+        [
+          "routes/api.php",
+          "app/Http/Controllers/Api/UserController.php"
+        ],
+        [
+          "routes/api.php",
+          "app/Http/Controllers/Api/ArticleController.php"
+        ],
+        [
+          "routes/api.php",
+          "app/Http/Controllers/Api/CommentController.php"
+        ],
+        [
+          "routes/api.php",
+          "app/Http/Controllers/Api/TagController.php"
+        ]
+      ]
+    },
+    {
+      "name": "nowinandroid",
+      "url": "https://github.com/android/nowinandroid",
+      "commit": "2982e63cb691ad49cd009aab43dc206fee6699c2",
+      "kind": "grande e modular",
+      "language": "Kotlin",
+      "expected": [
+        [
+          "feature/foryou/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/foryou/impl/ForYouViewModel.kt",
+          "core/data/src/main/kotlin/com/google/samples/apps/nowinandroid/core/data/repository/UserDataRepository.kt"
+        ],
+        [
+          "feature/foryou/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/foryou/impl/ForYouViewModel.kt",
+          "core/data/src/main/kotlin/com/google/samples/apps/nowinandroid/core/data/util/SyncManager.kt"
+        ],
+        [
+          "feature/foryou/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/foryou/impl/ForYouViewModel.kt",
+          "core/domain/src/main/kotlin/com/google/samples/apps/nowinandroid/core/domain/GetFollowableTopicsUseCase.kt"
+        ],
+        [
+          "feature/foryou/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/foryou/impl/ForYouViewModel.kt",
+          "core/analytics/src/main/kotlin/com/google/samples/apps/nowinandroid/core/analytics/AnalyticsHelper.kt"
+        ],
+        [
+          "feature/foryou/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/foryou/impl/ForYouViewModel.kt",
+          "core/ui/src/main/kotlin/com/google/samples/apps/nowinandroid/core/ui/NewsFeed.kt"
+        ],
+        [
+          "feature/foryou/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/foryou/impl/ForYouViewModel.kt",
+          "feature/foryou/api/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/foryou/api/navigation/ForYouNavKey.kt"
+        ]
+      ]
+    },
+    {
+      "name": "ripgrep",
+      "url": "https://github.com/BurntSushi/ripgrep",
+      "commit": "496a9db8afade4e21334133af92fabff15f7cf4e",
+      "kind": "ferramenta com vários crates",
+      "language": "Rust",
+      "expected": [
+        [
+          "crates/core/main.rs",
+          "crates/core/flags/mod.rs"
+        ],
+        [
+          "crates/core/main.rs",
+          "crates/core/search.rs"
+        ],
+        [
+          "crates/core/main.rs",
+          "crates/core/haystack.rs"
+        ],
+        [
+          "crates/core/main.rs",
+          "crates/core/logger.rs"
+        ],
+        [
+          "crates/core/main.rs",
+          "crates/core/messages.rs"
+        ],
+        [
+          "crates/core/main.rs",
+          "crates/ignore/src/walk.rs"
+        ],
+        [
+          "crates/core/search.rs",
+          "crates/searcher/src/searcher/mod.rs"
+        ]
+      ]
+    },
+    {
+      "name": "rails-realworld-example-app",
+      "url": "https://github.com/gothinkster/rails-realworld-example-app",
+      "commit": "a2ae4fff78b3337683cea988c023281dcb5551b9",
+      "kind": "legado",
+      "language": "Ruby",
+      "expected": [
+        [
+          "app/controllers/articles_controller.rb",
+          "app/models/article.rb"
+        ],
+        [
+          "app/controllers/articles_controller.rb",
+          "app/controllers/application_controller.rb"
+        ],
+        [
+          "app/models/article.rb",
+          "app/models/user.rb"
+        ],
+        [
+          "app/models/article.rb",
+          "app/models/comment.rb"
+        ],
+        [
+          "app/models/article.rb",
+          "app/models/favorite.rb"
+        ],
+        [
+          "config/routes.rb",
+          "app/controllers/articles_controller.rb"
+        ],
+        [
+          "config/routes.rb",
+          "app/controllers/comments_controller.rb"
+        ],
+        [
+          "config/routes.rb",
+          "app/controllers/users_controller.rb"
+        ],
+        [
+          "config/routes.rb",
+          "app/controllers/profiles_controller.rb"
+        ],
+        [
+          "config/routes.rb",
+          "app/controllers/tags_controller.rb"
+        ]
+      ]
+    },
+    {
+      "name": "create-t3-turbo",
+      "url": "https://github.com/t3-oss/create-t3-turbo",
+      "commit": "8f945b7bb3bfb3ca8358d48b1ff0214079bc11ee",
+      "kind": "monorepo com apelidos",
+      "language": "TypeScript",
+      "expected": [
+        [
+          "apps/nextjs/src/app/layout.tsx",
+          "packages/ui/src/index.ts"
+        ],
+        [
+          "apps/nextjs/src/app/layout.tsx",
+          "packages/ui/src/theme.tsx"
+        ],
+        [
+          "apps/nextjs/src/app/layout.tsx",
+          "packages/ui/src/toast.tsx"
+        ],
+        [
+          "apps/nextjs/src/app/layout.tsx",
+          "apps/nextjs/src/env.ts"
+        ],
+        [
+          "apps/nextjs/src/app/layout.tsx",
+          "apps/nextjs/src/trpc/react.tsx"
+        ],
+        [
+          "apps/nextjs/src/auth/server.ts",
+          "packages/auth/src/index.ts"
+        ],
+        [
+          "apps/nextjs/src/auth/server.ts",
+          "apps/nextjs/src/env.ts"
+        ],
+        [
+          "apps/nextjs/src/env.ts",
+          "packages/auth/env.ts"
+        ]
+      ]
+    }
+  ]
+}

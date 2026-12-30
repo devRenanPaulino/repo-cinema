@@ -16,7 +16,8 @@ PATHS = [
 
 
 def imports(path, text):
-    return facts.imports_of(path, text, facts.FileIndex(PATHS))
+    links = facts.python_links({path: text}, facts.FileIndex(PATHS))
+    return links.get(path, set())
 
 
 def test_python_imports_point_to_repository_files():
@@ -35,17 +36,16 @@ def test_python_imports_point_to_repository_files():
     }
 
 
-def test_relative_and_aliased_javascript_imports():
-    text = (
-        'import { useAuth } from "./hooks/useAuth"\n'
-        'import x from "@/utils"\n'
-        'import React from "react"\n'
-    )
+def test_javascript_modules_point_to_repository_files():
+    index = facts.FileIndex(PATHS)
 
-    assert imports("web/src/main.tsx", text) == {
-        "web/src/hooks/useAuth.ts",
-        "web/src/utils/index.ts",
-    }
+    def target(module):
+        return facts.javascript_target("web/src/main.tsx", module, index)
+
+    assert target("./hooks/useAuth") == "web/src/hooks/useAuth.ts"
+    assert target("./hooks/useAuth.js") == "web/src/hooks/useAuth.ts"
+    assert target("@/utils") == "web/src/utils/index.ts"
+    assert target("react") is None
 
 
 def test_tables_with_line_numbers():
@@ -100,12 +100,6 @@ def test_manifest_dependencies():
         "sqlmodel",
     ]
     assert facts.manifest_dependencies("package.json", "[]") == []
-
-
-def test_typescript_esm_import_with_js_extension():
-    assert imports("web/src/main.tsx", 'import "./hooks/useAuth.js"\n') == {
-        "web/src/hooks/useAuth.ts"
-    }
 
 
 def test_comments_inside_parentheses_do_not_hide_names():

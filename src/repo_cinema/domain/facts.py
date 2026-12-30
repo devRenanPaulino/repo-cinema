@@ -5,9 +5,10 @@ import re
 import tomllib
 from collections import defaultdict
 from collections.abc import Iterable
+from itertools import islice
 from pathlib import PurePosixPath
 
-from repo_cinema.domain import file_rules
+from repo_cinema.domain import file_rules, js_modules, reexports
 
 _JS_SUFFIXES = (".ts", ".tsx", ".js", ".jsx")
 
@@ -21,13 +22,15 @@ _PY_FROM = re.compile(
 _PY_IMPORT = re.compile(
     r"^[ \t]*import[ \t]+([\w.]+(?:[ \t]*,[ \t]*[\w.]+)*)", re.MULTILINE
 )
-_JS_IMPORT = re.compile(
-    r"""(?:\bfrom|\bimport|\brequire\()[ \t]*(?:\([ \t]*)?["']([^"'\n]{1,500})["']"""
-)
-_JAVA_IMPORT = re.compile(
-    r"^[ \t]*import[ \t]+(?:static[ \t]+)?([\w.]+)[ \t]*;", re.MULTILINE
-)
 
+_PY_STAR = re.compile(
+    r"^[ \t]*from[ \t]+(\.+(?:\w[\w.]*)?|\w[\w.]*)[ \t]+import[ \t]+\*", re.MULTILINE
+)
+# "[" só depois de def ou class (genéricos do 3.12): CONFIG["a"] = 1 não declara nada
+_PY_DECLARATION = re.compile(
+    r"^(?:(?:(?:async[ \t]+)?def|class)[ \t]+(\w+)(?=[ \t]*[\[(:])|(\w+)(?=[ \t]*[(:=]))",
+    re.MULTILINE,
+)
 _ENV_PATTERNS = (
     re.compile(
         r"""(?:environ(?:\.get)?[\[\(]|getenv\()[ \t]*["']([A-Z][A-Z0-9_]+)["']"""
@@ -67,8 +70,19 @@ _TABLE_PATTERNS = {
 class FileIndex:
     """Acha o arquivo do repositório que um import aponta."""
 
-    def __init__(self, paths: Iterable[str]) -> None:
+    def __init__(
+        self,
+        paths: Iterable[str],
+        aliases: Iterable[js_modules.Alias] = (),
+        packages: dict[str, tuple[str, dict[str, str], list]] | None = None,
+    ) -> None:
         self.paths = set(paths)
+        # apelidos por pasta do tsconfig; em cada uma, o padrão mais longo primeiro
+        self.aliases: dict[str, list[js_modules.Alias]] = defaultdict(list)
+        for alias in sorted(aliases, key=lambda a: -len(a.prefix)):
+            self.aliases[alias.scope].append(alias)
+        # nome do pacote -> (pasta, entradas, entradas com "*")
+        self.packages = packages or {}
         self._by_name: dict[str, list[str]] = defaultdict(list)
         for path in self.paths:
             self._by_name[path.rsplit("/", 1)[-1]].append(path)
@@ -85,23 +99,119 @@ class FileIndex:
         )
 
 
-def imports_of(path: str, text: str, index: FileIndex) -> set[str]:
-    """Arquivos do próprio repositório que este arquivo importa."""
-    suffix = PurePosixPath(path).suffix
+_GO_MODULE = re.compile(r"^module[ \t]+\"?([^\s\"]+)", re.MULTILINE)
 
-    if suffix == ".py":
-        found = _python_imports(path, text, index)
-    elif suffix in _JS_SUFFIXES:
-        found = {_javascript_target(path, m, index) for m in _JS_IMPORT.findall(text)}
-    elif suffix == ".java":
-        found = {
-            index.find_suffix(name.replace(".", "/") + ".java", path)
-            for name in _JAVA_IMPORT.findall(text)
-        }
-    else:
-        return set()
 
-    return {target for target in found if target and target != path}
+_PUBSPEC_NAME = re.compile(r"^name:[ \t]*[\"']?(\w+)", re.MULTILINE)
+
+
+def dart_package(text: str) -> str | None:
+    found = _PUBSPEC_NAME.search(text)
+    return found[1] if found else None
+
+
+def go_module(text: str) -> str | None:
+    found = _GO_MODULE.search(text)
+    return found[1] if found else None
+
+
+def rust_crates(folder: str, text: str, paths: Iterable[str]) -> dict[str, str]:
+    """Nome de cada crate do Cargo.toml -> arquivo raiz."""
+    try:
+        data = tomllib.loads(text)
+    except (tomllib.TOMLDecodeError, RecursionError):
+        return {}
+
+    package = data.get("package")
+    name = package.get("name") if isinstance(package, dict) else None
+    if not isinstance(name, str):
+        return {}
+
+    bins = data.get("bin")
+    declared = [data.get("lib"), *(bins if isinstance(bins, list) else [])]
+    written = [d["path"] for d in declared if isinstance(d, dict) and "path" in d]
+    for relative in [*written, "src/lib.rs", "src/main.rs"]:
+        root = js_modules.join(folder, str(relative))
+        if root in paths:
+            return {name.replace("-", "_"): root}
+    return {}
+
+
+def python_links(texts: dict[str, str], index: FileIndex) -> dict[str, set[str]]:
+    """Arquivos do próprio repositório que cada arquivo Python importa.
+
+    "from pacote import Nome" é seguido através do __init__.py até quem define o nome.
+    """
+    modules: dict[str, tuple] = {}
+
+    def module_of(path: str):
+        if path not in modules and path in texts:
+            modules[path] = _python_module(path, texts[path], index)
+        return modules.get(path)
+
+    exports = reexports.Exports(module_of)
+
+    links: dict[str, set[str]] = {}
+    for path, text in texts.items():
+        found: set[str | None] = set()
+        for module, names in _python_from(text):
+            base = python_target(path, module, index)
+            for name, _ in names:
+                # "from pacote import modulo" aponta para pacote/modulo.py
+                separator = "" if module.endswith(".") else "."
+                child = python_target(path, f"{module}{separator}{name}", index)
+                if child:
+                    found.add(child)
+                elif base and base.endswith("__init__.py"):
+                    found.add(exports.of(base).get(name, base))
+                else:
+                    found.add(base)
+            if not names:
+                found.add(base)
+        for imported in _PY_IMPORT.findall(text):
+            for module in imported.split(","):
+                found.add(python_target(path, module.strip(), index))
+
+        targets = {target for target in found if target and target != path}
+        if targets:
+            links[path] = targets
+
+    return links
+
+
+def _python_from(text: str) -> list[tuple[str, list[tuple[str, str]]]]:
+    """Cada "from X import a as b" como (X, [(a, b)])."""
+    found = []
+    for module, imported in _PY_FROM.findall(text):
+        # o comentário sai antes de separar por vírgula, senão some o nome seguinte
+        imported = re.sub(r"#[^\n]*", "", imported).strip("()")
+        names = []
+        for item in imported.split(","):
+            name, _, alias = item.strip().partition(" as ")
+            if name.strip().isidentifier():
+                names.append((name.strip(), alias.strip() or name.strip()))
+        found.append((module, names))
+    return found
+
+
+def _python_module(
+    path: str, text: str, index: FileIndex
+) -> tuple[set[str], dict[str, tuple[str, str]], list[str]]:
+    """O que um módulo define, repassa pelo nome e repassa inteiro."""
+    declared = {name for groups in _PY_DECLARATION.findall(text) for name in groups}
+    declared.discard("")
+    named: dict[str, tuple[str, str]] = {}
+    stars: list[str] = []
+    for module, names in _python_from(text):
+        target = python_target(path, module, index)
+        if not target:
+            continue
+        for name, alias in names:
+            named[alias] = (target, name)
+    for module in _PY_STAR.findall(text):
+        if target := python_target(path, module, index):
+            stars.append(target)
+    return declared, named, stars
 
 
 def python_imported_names(text: str) -> dict[str, tuple[str, str | None]]:
@@ -119,26 +229,6 @@ def python_imported_names(text: str) -> dict[str, tuple[str, str | None]]:
             names[module.strip()] = (module.strip(), None)
 
     return names
-
-
-def _python_imports(path: str, text: str, index: FileIndex) -> set[str | None]:
-    modules: list[str] = []
-
-    for module, names in _PY_FROM.findall(text):
-        modules.append(module)
-        # o comentário sai antes de separar por vírgula, senão some o nome seguinte
-        names = re.sub(r"#[^\n]*", "", names)
-        # "from pacote import modulo" também aponta para pacote/modulo.py
-        for name in names.strip("()").split(","):
-            word = name.split(" as ")[0].strip()
-            if word.isidentifier():
-                separator = "" if module.endswith(".") else "."
-                modules.append(f"{module}{separator}{word}")
-
-    for names in _PY_IMPORT.findall(text):
-        modules.extend(name.strip() for name in names.split(","))
-
-    return {python_target(path, module, index) for module in modules}
 
 
 def python_target(path: str, module: str, index: FileIndex) -> str | None:
@@ -166,7 +256,8 @@ def python_target(path: str, module: str, index: FileIndex) -> str | None:
     return None
 
 
-def _javascript_target(path: str, module: str, index: FileIndex) -> str | None:
+def javascript_target(path: str, module: str, index: FileIndex) -> str | None:
+    """O arquivo do repositório que um "import" do JavaScript aponta."""
     if module.startswith("."):
         parts: list[str] = list(PurePosixPath(path).parent.parts)
         for part in module.split("/"):
@@ -178,12 +269,57 @@ def _javascript_target(path: str, module: str, index: FileIndex) -> str | None:
                 parts.append(part)
         base = "/".join(parts)
         exact = True
-    elif module.startswith(("@/", "~/")):
+    else:
+        target = _alias_target(path, module, index)
+        if target or not module.startswith(("@/", "~/")):
+            return target  # None: pacote externo
         base = "src/" + module[2:]
         exact = False
-    else:
-        return None  # pacote externo
 
+    return _javascript_file(path, base, index, exact)
+
+
+def _alias_target(path: str, module: str, index: FileIndex) -> str | None:
+    """Apelido do tsconfig ou pacote do próprio monorepo."""
+    # só os tsconfig das pastas acima do arquivo, do mais fundo para a raiz
+    folders = [p.as_posix() for p in PurePosixPath(path).parents]
+    nearby = (a for f in folders for a in index.aliases.get("" if f == "." else f, ()))
+    for alias in islice(nearby, js_modules.MAX_ALIASES):
+        middle = js_modules.wildcard(module, alias.prefix, alias.suffix, alias.exact)
+        if middle is None:
+            continue
+        for target in alias.targets:
+            found = _javascript_file(path, target.replace("*", middle), index, True)
+            if found:
+                return found
+
+    # "@acme/ui/button": o nome do pacote tem uma ou duas partes
+    parts = module.split("/")
+    size = 2 if module.startswith("@") else 1
+    package = index.packages.get("/".join(parts[:size]))
+    if package is None:
+        return None
+
+    folder, entries, patterns = package
+    rest = "/".join(parts[size:])
+    candidates = [entries.get(rest)]
+    # "exports": {"./*": "./src/*.tsx"}
+    for prefix, suffix, value in patterns if rest else ():
+        middle = js_modules.wildcard(rest, prefix, suffix, exact=False)
+        if middle is not None:
+            # como o Node: vale só o padrão mais específico
+            candidates.append(value.replace("*", middle))
+            break
+    bases = [rest, f"src/{rest}"] if rest else ["index", "src/index"]
+    candidates += [js_modules.join(folder, b) for b in bases]
+    for candidate in candidates:
+        if candidate and (found := _javascript_file(path, candidate, index, True)):
+            return found
+    return None
+
+
+def _javascript_file(path: str, base: str, index: FileIndex, exact: bool) -> str | None:
+    """O arquivo que responde por um caminho escrito sem extensão."""
     names = [base] if base.endswith(_JS_SUFFIXES) else []
     if base.endswith((".js", ".jsx")):
         stem = base.rsplit(".", 1)[0]

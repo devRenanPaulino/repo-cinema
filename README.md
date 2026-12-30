@@ -73,11 +73,15 @@ server.py  ->  tools  ->  services  ->  domain e infra
 | `tools/architecture.py` | Tools `analyze_architecture` e `validate_analysis` | pronto |
 | `services/architecture.py` | Reúne os fatos e valida a análise | pronto |
 | `domain/facts.py` | Imports, tabelas, serviços e variáveis, sem IA | pronto |
+| `services/dependencies.py` | Quem usa quem, arquivo a arquivo | pronto |
+| `domain/import_graph.py` e `domain/source_file.py` | Liga nomes usados aos arquivos que os declaram | pronto |
+| `domain/js_modules.py` | Apelidos do tsconfig e pacotes de monorepo | pronto |
+| `infra/import_parser.py` | Lê declarações e usos com o Tree-sitter | pronto |
 | `domain/analysis.py` | O que a análise precisa responder | pronto |
 | `domain/report.py` | Gera o relatório com o diagrama | pronto |
 | `tools/symbols.py` | Tools `list_symbols` e `list_routes` | pronto |
 | `services/symbols.py` | Símbolos de um arquivo e rotas do projeto | pronto |
-| `infra/code_parser.py` | Único módulo que usa o Tree-sitter | pronto |
+| `infra/code_parser.py` | Símbolos e rotas, com o Tree-sitter | pronto |
 | `domain/symbol.py` | O que é um símbolo e uma rota | pronto |
 | `tools/mapping.py` | Tools `map_repository` e `read_file` | pronto |
 | `services/mapping.py` | Monta o mapa do projeto e numera as linhas | pronto |
@@ -87,7 +91,7 @@ server.py  ->  tools  ->  services  ->  domain e infra
 | `infra/workspace.py` | Cria e remove a pasta temporária | pronto |
 | `infra/git.py` | Único arquivo que executa o Git | pronto |
 
-Os testes ficam em `tests/`, separados por camada.
+Os testes ficam em `tests/`, separados por camada. Para medir a leitura de dependências em repositórios reais, veja `tests/golden/README.md`.
 
 ## Segurança
 
@@ -107,7 +111,7 @@ Os testes ficam em `tests/`, separados por camada.
 - No máximo 5 projetos abertos ao mesmo tempo. As pastas temporárias são apagadas quando o servidor encerra normalmente, mas podem sobrar se o processo for morto.
 - O tamanho do repositório ainda não é limitado. Há apenas o clone raso e o tempo limite de 120 segundos.
 - Símbolos e rotas só em Python, JavaScript, TypeScript, Java e C#. O prefixo da rota é somado quando está no mesmo arquivo, ou em um `include_router` do Python. Se for uma constante, a rota sai marcada com `incomplete_prefix`. Caminho escrito em constante fica vazio ou a rota não aparece.
-- Os fatos vêm de padrões de texto e são aproximados. Dependências não são calculadas para C# e Go.
+- As dependências entre arquivos são calculadas em Python, JavaScript, TypeScript, Java, Kotlin, C#, Go, PHP, Rust, Ruby, Dart e Swift. São lidas do código sem compilar, então são aproximadas: não enxergam injeção por configuração, reflexão, nomes montados em tempo de execução nem, na maioria dos casos, o tipo de um valor. Rust e Dart são as mais incompletas. Os números estão em `tests/golden/README.md`. Os demais fatos vêm de padrões de texto.
 - O validador confere se a prova existe e foi lida, não se ela sustenta a frase.
 - A importância dos arquivos é estimada só pelo nome e pela pasta.
 - O filtro de segredos olha o nome do arquivo. Uma senha escrita dentro do código ainda chega à LLM.

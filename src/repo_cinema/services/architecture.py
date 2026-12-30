@@ -6,6 +6,7 @@ from pathlib import PurePosixPath
 from repo_cinema.domain import facts, file_rules, redaction, report
 from repo_cinema.domain.analysis import Analysis, Claim, Evidence
 from repo_cinema.infra import output
+from repo_cinema.services import dependencies as dependency_graph
 from repo_cinema.services import mapping
 from repo_cinema.services.repository import Project, get_project
 
@@ -23,7 +24,7 @@ def analyze_architecture(project_id: str) -> dict:
         return cached
 
     inventory = mapping.inventory_of(project)
-    index = facts.FileIndex(inventory.files)
+    graph = dependency_graph.graph_of(project)
     imported: Counter[str] = Counter()
     folder_links: Counter[tuple[str, str]] = Counter()
     tables: list[dict] = []
@@ -63,7 +64,7 @@ def analyze_architecture(project_id: str) -> dict:
             {"name": table, "path": path, "line": line}
             for table, line in facts.tables_in(path, text)
         ]
-        for target in facts.imports_of(path, text, index):
+        for target in graph.get(path, ()):
             imported[target] += 1
             if _folder(path) != _folder(target):
                 folder_links[_folder(path), _folder(target)] += 1
@@ -102,7 +103,9 @@ def analyze_architecture(project_id: str) -> dict:
         "truncated": sorted(truncated),
         "note": (
             "Fatos aproximados, tirados por padrões de texto. Confirme com "
-            "read_file antes de afirmar. Imports de C# e Go não são analisados."
+            "read_file antes de afirmar. Imports são analisados em Python, "
+            "JavaScript, TypeScript, Java, Kotlin, C#, Go, PHP, Rust, Ruby, Dart "
+            "e Swift."
         ),
     }
     project.cache["facts"] = result

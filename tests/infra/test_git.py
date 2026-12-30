@@ -2,7 +2,7 @@ import subprocess
 
 import pytest
 
-from repo_cinema.infra.git import GitError, clone_repository
+from repo_cinema.infra.git import GitError, clone_repository, head_commit
 
 
 def run_git(folder, *args):
@@ -37,3 +37,29 @@ def test_clone_repository_raises_git_error_for_missing_repo(tmp_path):
 
     with pytest.raises(GitError):
         clone_repository(missing, tmp_path / "clone")
+
+
+def test_head_commit_is_the_cloned_one(source_repo, tmp_path):
+    destination = tmp_path / "clone"
+    clone_repository(source_repo.as_uri(), destination)
+    expected = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=source_repo,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+    assert head_commit(destination) == expected
+    # o Git às vezes guarda as referências em um arquivo só
+    run_git(destination, "pack-refs", "--all")
+    assert head_commit(destination) == expected
+
+
+@pytest.mark.parametrize("head", [None, "", "ref: refs/heads/main", "'><script>"])
+def test_unknown_commit_becomes_head(tmp_path, head):
+    if head is not None:
+        (tmp_path / ".git").mkdir()
+        (tmp_path / ".git" / "HEAD").write_text(head)
+
+    assert head_commit(tmp_path) == "HEAD"

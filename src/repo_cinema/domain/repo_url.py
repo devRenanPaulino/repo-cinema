@@ -87,3 +87,25 @@ class RepoUrl:
         if self.host == "dev.azure.com" and self.project:
             return f"https://{self.host}/{self.owner}/{self.project}/_git/{self.name}"
         return f"https://{self.host}/{self.owner}/{self.name}.git"
+
+    def file_url(self, commit: str) -> str | None:
+        """Modelo do endereço de um arquivo, com {path} e {line}.
+
+        None quando não se sabe como o host monta esse endereço.
+        """
+        base = f"https://{self.host}/{self.owner}/{self.name}"
+        if self.host == "github.com":
+            return f"{base}/blob/{commit}/{{path}}#L{{line}}"
+        if self.host == "gitlab.com":
+            return f"{base}/-/blob/{commit}/{{path}}#L{{line}}"
+        if self.host == "bitbucket.org":
+            return f"{base}/src/{commit}/{{path}}#lines-{{line}}"
+        if self.host == "dev.azure.com":
+            # o Azure não aceita "HEAD" como versão: sem commit, abre a branch padrão
+            version = "" if commit == "HEAD" else f"&version=GC{commit}"
+            return (
+                f"https://{self.host}/{self.owner}/{self.project}/_git/{self.name}"
+                "?path=/{path}&line={line}&lineEnd={line}&lineStartColumn=1"
+                f"&lineEndColumn=1{version}"
+            )
+        return None

@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from repo_cinema.infra.file_system import read_text, walk_files
+from repo_cinema.infra.file_system import read_bytes, read_text, walk_files
 
 
 def test_walk_files_skips_folders(tmp_path):
@@ -35,3 +35,31 @@ def test_read_text_refuses_binary_and_large_files(tmp_path, data):
     path.write_bytes(data)
 
     assert read_text(path, max_bytes=10) is None
+
+
+def test_read_bytes_reads_a_file_up_to_the_limit(tmp_path):
+    (tmp_path / "file").write_bytes(b"x" * 10)
+
+    assert read_bytes(tmp_path, "file", max_bytes=10) == b"x" * 10
+    assert read_bytes(tmp_path, "file", max_bytes=9) is None
+
+
+def test_read_bytes_refuses_what_is_not_a_file_inside_root(tmp_path):
+    root = tmp_path / "repo"
+    (root / "folder").mkdir(parents=True)
+    outside = tmp_path / "secret.txt"
+    outside.write_bytes(b"x")
+
+    for relative in ["../secret.txt", str(outside), "folder", "missing"]:
+        assert read_bytes(root, relative, max_bytes=10) is None, relative
+
+
+@pytest.mark.skipif(os.name == "nt", reason="criar link no Windows exige permissão")
+def test_read_bytes_refuses_links_that_leave_root(tmp_path):
+    outside = tmp_path / "secret.txt"
+    outside.write_bytes(b"x")
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "link").symlink_to(outside)
+
+    assert read_bytes(root, "link", max_bytes=10) is None

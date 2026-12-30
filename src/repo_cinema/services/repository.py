@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from repo_cinema.domain.repo_url import RepoUrl
 from repo_cinema.infra import workspace
-from repo_cinema.infra.git import clone_repository
+from repo_cinema.infra.git import clone_repository, head_commit
 
 
 @dataclass(frozen=True)
@@ -17,6 +17,8 @@ class Project:
     # dono e nome: repositórios homônimos não podem usar a mesma pasta de saída
     slug: str
     path: Path
+    # modelo do endereço de um arquivo no site do repositório; None se desconhecido
+    file_url: str | None = None
     # dados calculados sobre o clone (ex.: o mapa); somem junto com o projeto
     cache: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
 
@@ -50,6 +52,7 @@ def open_repository(url: str) -> Project:
         name=repo.name,
         slug="+".join(part for part in (repo.owner, repo.project, repo.name) if part),
         path=path,
+        file_url=repo.file_url(head_commit(path)),
     )
     _projects[project.project_id] = project
     return project
@@ -58,7 +61,9 @@ def open_repository(url: str) -> Project:
 def get_project(project_id: str) -> Project:
     project = _projects.get(project_id)
     if project is None:
-        raise ValueError(f"Projeto não encontrado: {project_id}")
+        raise ValueError(
+            f"Projeto não encontrado: {project_id}. Abra de novo com open_repository"
+        )
 
     return project
 
@@ -66,7 +71,9 @@ def get_project(project_id: str) -> Project:
 def close_repository(project_id: str) -> None:
     project = _projects.pop(project_id, None)
     if project is None:
-        raise ValueError(f"Projeto não encontrado: {project_id}")
+        raise ValueError(
+            f"Projeto não encontrado: {project_id}. Abra de novo com open_repository"
+        )
 
     try:
         workspace.remove_workspace(project.path)

@@ -27,7 +27,7 @@ _IMAGE = re.compile(
 _SRC = re.compile(r"\bsrc\s{0,5}=\s{0,5}[\"']([^\"']{1,1000})[\"']", re.IGNORECASE)
 _ALT = re.compile(r"\balt\s{0,5}=\s{0,5}[\"']([^\"']{0,300})[\"']", re.IGNORECASE)
 _NOISE = re.compile(
-    r"(?:^|[^a-z])(?:badges?|logos?|icons?|banner|sponsors?|avatars?|button|favicon|"
+    r"(?:^|[^a-z])(?:badges?|logos?|icons?|sponsors?|avatars?|button|favicon|"
     r"contributors?|stars?|discord|twitter|coffee)(?:[^a-z]|$)",
     re.IGNORECASE,
 )

@@ -17,10 +17,16 @@ MIN_USES_TO_SUGGEST = 3
 # um diagrama grande sem grupos vira um emaranhado
 MIN_COMPONENTS_WITH_GROUPS = 7
 
+# na visão geral o texto da seta aparece inteiro: longo, ele ocupa várias linhas
+MAX_OVERVIEW_DATA = 45
+
+# guardam ou transportam dados: alguém precisa falar com elas no lugar da pessoa
+_HIDDEN_FROM_PEOPLE = ("database", "cache", "queue", "job")
+
 # o que passa por fora do código: nenhum import mostra
 _WIRE = re.compile(
     r"https?|\brest\b|graphql|rpc|web ?socket|\bws\b|\bsse\b|amqp|mqtt|kafka|fila|queue|"
-    r"event|mensag|pub/?sub|sql|\btcp|\budp|redis|webhook|smtp|e-?mail|socket|stdio|"
+    r"event|callback|mensag|pub/?sub|sql|\btcp|\budp|redis|webhook|smtp|e-?mail|socket|stdio|"
     r"stdin|\bcli\b|subprocess|arquivo|file|disco|\bipc\b|navegador|browser|bucket|\bs3\b",
     re.IGNORECASE,
 )
@@ -123,18 +129,91 @@ def check(
             "grupos, na ordem do caminho principal"
         )
 
+    warnings += _design_warnings(analysis)
     return Checked(frozenset(unseen), tuple(warnings))
+
+
+def _design_warnings(analysis: Analysis) -> list[str]:
+    """Boas práticas de desenho de sistemas. Ver docs/diagrama.md."""
+    kinds = {c.id: c.kind for c in analysis.components}
+    names = {c.id: c.name for c in analysis.components}
+    near: dict[str, set[str]] = defaultdict(set)
+    for link in analysis.connections:
+        if link.source != link.target:
+            near[link.source].add(link.target)
+            near[link.target].add(link.source)
+
+    warnings = []
+    # uma fila existe para separar dois lados: com um só, falta metade do caminho
+    half = [
+        c.name
+        for c in analysis.components
+        if c.kind == "queue" and len(near[c.id]) == 1
+    ]
+    if half:
+        warnings.append(
+            f"Filas com um lado só: {', '.join(half)}. Mostre quem envia e quem recebe"
+        )
+
+    direct = [
+        f"{names[a]} -> {names[b]}"
+        for a, b in dict.fromkeys((c.source, c.target) for c in analysis.connections)
+        if kinds.get(a) == "person" and kinds.get(b) in _HIDDEN_FROM_PEOPLE
+    ]
+    if direct:
+        warnings.append(
+            f"Pessoa ligada direto a uma peça interna: {', '.join(direct)}. Mostre a "
+            "tela, o comando ou o serviço por onde ela passa"
+        )
+
+    around = {c.id for c in analysis.components if not _inside(c)}
+    wordy = [
+        f"connections[{n}]"
+        for n, c in enumerate(analysis.connections)
+        if len(c.data) > MAX_OVERVIEW_DATA
+        and not around.isdisjoint((c.source, c.target))
+    ]
+    if wordy:
+        warnings.append(
+            f"data longo para a visão geral: {', '.join(wordy)}. Diga o que passa em "
+            f"até {MAX_OVERVIEW_DATA} letras"
+        )
+
+    inside = [c for c in analysis.components if _inside(c)]
+    homeless = [c.name for c in inside if not c.place]
+    if len(inside) >= MIN_COMPONENTS_WITH_GROUPS and homeless:
+        warnings.append(
+            f"Peças sem place: {', '.join(homeless)}. Diga onde cada uma roda, para o "
+            "diagrama mostrar as fronteiras; em biblioteca, deixe vazio"
+        )
+    return warnings
+
+
+def messages(analysis: Analysis) -> frozenset[int]:
+    """Setas em que quem envia não espera a resposta."""
+    queues = {c.id for c in analysis.components if c.kind == "queue"}
+    return frozenset(
+        n
+        for n, c in enumerate(analysis.connections)
+        # falar com uma fila já é deixar uma mensagem
+        if c.mode == "async"
+        or (not c.mode and not queues.isdisjoint((c.source, c.target)))
+    )
 
 
 def describe(analysis: Analysis, unseen: frozenset[int]) -> dict:
     """Peças, setas e fluxos como a página os desenha."""
+    told = messages(analysis)
     return {
+        "summary": analysis.summary,
         "components": [
             {
                 "id": c.id,
                 "name": c.name,
                 "kind": c.kind,
                 "group": c.group,
+                "technology": c.technology,
+                "place": c.place if _inside(c) else "",
                 "responsibility": c.responsibility,
                 "files": _files(c),
             }
@@ -147,6 +226,7 @@ def describe(analysis: Analysis, unseen: frozenset[int]) -> dict:
                 "protocol": c.protocol,
                 "data": c.data,
                 "dashed": n in unseen,
+                "async": n in told,
             }
             for n, c in enumerate(analysis.connections)
         ],

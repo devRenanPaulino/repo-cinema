@@ -229,7 +229,7 @@ def _check_topics(script: Script, errors: list[str]) -> None:
         errors.append(f"o modo {script.mode} não tem topic: {', '.join(extra)}")
         return
 
-    missing = [topic for topic in wanted.topics if topic not in topics]
+    missing = [t for t in wanted.topics if t not in topics and t != "release"]
     if missing:
         errors.append(f"faltam capítulos com topic: {', '.join(missing)}")
 
@@ -356,6 +356,9 @@ def _warnings(
     warnings += _opening_warnings(project, script)
     warnings += _unknown_routes(project, script)
     warnings += _still_scenes(script)
+    warnings += _label_scenes(script)
+    warnings += _table_scenes(script)
+    warnings += _unused_pictures(project, script)
 
     flow_chapters = sum(chapter.topic == "flow" for chapter in script.chapters)
     expected = min(len(analysis.flows), wanted.max_flows)
@@ -392,7 +395,88 @@ def _warnings(
             f"{', '.join(unused)}"
         )
 
-    return warnings + _length_warnings(script.mode, seconds)
+    warnings += _length_warnings(script.mode, seconds)
+    return warnings + _core_warnings(script)
+
+
+def _label_scenes(script: Script) -> list[str]:
+    bare = [
+        f"chapters[{c}].scenes[{s}]"
+        for c, chapter in enumerate(script.chapters)
+        if chapter.topic != "project"
+        for s, scene in enumerate(chapter.scenes)
+        if scene.bullets
+        and not (scene.highlight or scene.arrows or scene.code or scene.panel)
+    ]
+    if not bare:
+        return []
+    return [
+        (
+            f"Só palavras na tela: {', '.join(bare)}. Mostre o que a fala descreve "
+            "com arrows, table, tree, terminal ou code"
+        )
+    ]
+
+
+def _table_scenes(script: Script) -> list[str]:
+    scenes = [
+        (f"chapters[{c}].scenes[{s}]", scene)
+        for c, chapter in enumerate(script.chapters)
+        for s, scene in enumerate(chapter.scenes)
+    ]
+    tables = [w for w, scene in scenes if isinstance(scene.panel, contract.Table)]
+    allowed = contract.max_tables(len(scenes))
+    if len(tables) <= allowed:
+        return []
+    return [
+        (
+            f"Tabelas demais: {len(tables)} de {len(scenes)} cenas "
+            f"({', '.join(tables)}); fique com até {allowed}. Tabela que repete a fala "
+            "não mostra nada: troque por arrows, picture, code, terminal ou request"
+        )
+    ]
+
+
+def _unused_pictures(project: Project, script: Script) -> list[str]:
+    images = pictures.pictures_of(project)
+    used = any(
+        isinstance(scene.panel, contract.Picture)
+        for chapter in script.chapters
+        for scene in chapter.scenes
+    )
+    if used or not images:
+        return []
+    return [
+        (
+            "O README tem imagens e nenhuma apareceu "
+            f"({', '.join(p.id for p in images)}). Veja com view_picture: se uma "
+            "mostrar o produto em uso, mostre no capítulo project"
+        )
+    ]
+
+
+def _core_warnings(script: Script) -> list[str]:
+    """Sem os capítulos opcionais, o completo cabe em poucos minutos."""
+    if script.mode != "full":
+        return []
+    seconds = sum(
+        storyboard.seconds_of(len(storyboard.split_marks(scene.narration)[0].split()))
+        for chapter in script.chapters
+        if chapter.topic not in contract.OPTIONAL_TOPICS
+        for scene in chapter.scenes
+    )
+    if seconds <= contract.MAX_CORE_SECONDS:
+        return []
+    extra = math.ceil(
+        (seconds - contract.MAX_CORE_SECONDS) * storyboard.WORDS_PER_SECOND
+    )
+    return [
+        (
+            f"O essencial (sem risk e release) tem {seconds:.0f} segundos; mire em até "
+            f"{contract.MAX_CORE_SECONDS}. Corte cerca de {extra} palavras ou passe o "
+            "que só importa quando algo dá errado para risk"
+        )
+    ]
 
 
 def _still_scenes(script: Script) -> list[str]:

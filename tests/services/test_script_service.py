@@ -70,7 +70,7 @@ SCRIPT = {
     "title": "Como o projeto funciona",
     "chapters": [
         {"topic": topic, "title": f"Parte {topic}", "scenes": [copy.deepcopy(SCENE)]}
-        for topic in ("project", "overview", "flow", "data", "risk", "change")
+        for topic in ("project", "overview", "flow", "data", "change", "risk")
     ],
 }
 
@@ -370,7 +370,7 @@ def test_captions_prefer_to_break_at_a_comma(narration, expected):
 @pytest.mark.parametrize(
     ("seconds", "message"),
     [
-        (185, "falha de cada fluxo, até três riscos"),
+        (168, "falha de cada fluxo, até três riscos"),
         (300, None),
         (478, "Corte cerca de 28"),
     ],
@@ -388,7 +388,7 @@ def test_length_of_the_full_video_only_guides(analyzed, seconds, message):
 
     assert result["valid"], result["errors"]
     assert result["duration_seconds"] == pytest.approx(seconds, abs=1)
-    length = [w for w in result["warnings"] if "segundos" in w]
+    length = [w for w in result["warnings"] if w.startswith("O vídeo tem")]
     assert len(length) == (message is not None)
     assert not message or message in length[0]
 
@@ -840,3 +840,98 @@ def test_long_keyword_is_refused():
 )
 def test_marks_do_not_change_the_punctuation(narration, spoken):
     assert storyboard.split_marks(narration)[0] == spoken
+
+
+@pytest.mark.parametrize(("chapter", "warned"), [(0, False), (3, True)])
+def test_scene_with_only_words_is_warned_after_the_introduction(
+    analyzed, chapter, warned
+):
+    def only_words(data):
+        scene = data["chapters"][chapter]["scenes"][0]
+        scene["highlight"] = []
+        scene["bullets"] = ["banco"]
+        scene["narration"] = "[1] " + scene["narration"]
+
+    result = validate(analyzed, only_words)
+
+    assert result["valid"], result["errors"]
+    assert any("Só palavras" in w for w in result["warnings"]) == warned
+
+
+def test_publication_shown_only_with_words_is_warned(analyzed):
+    scene = {**SCENE, "highlight": [], "bullets": ["imagem"]}
+    scene["narration"] = "[1] " + SCENE["narration"]
+    release = {"topic": "release", "title": "Publicação", "scenes": [scene]}
+
+    result = validate(analyzed, lambda d: d["chapters"].append(release))
+
+    assert result["valid"], result["errors"]
+    assert any("Só palavras" in w for w in result["warnings"])
+
+
+def long_chapter(data, topic, scenes):
+    [chapter] = [c for c in data["chapters"] if c["topic"] == topic]
+    chapter["scenes"] = [{**SCENE, "narration": "uma " * 55}] * scenes
+
+
+def test_optional_chapters_do_not_count_for_the_core(analyzed):
+    result = validate(analyzed, lambda d: long_chapter(d, "risk", 8))
+
+    assert not any(w.startswith("O essencial") for w in result["warnings"])
+
+
+def test_a_long_core_is_warned(analyzed):
+    result = validate(
+        analyzed,
+        lambda d: [long_chapter(d, t, 4) for t in ("flow", "data", "change")],
+    )
+
+    assert any(w.startswith("O essencial") for w in result["warnings"])
+
+
+def test_publication_is_an_optional_last_chapter(analyzed):
+    release = {"topic": "release", "title": "Publicação", "scenes": [SCENE]}
+
+    result = validate(analyzed, lambda d: d["chapters"].append(release))
+
+    assert result["valid"], result["errors"]
+    page = Path(result["saved_to"]).read_text(encoding="utf-8")
+    [video] = player.extract(page)["videos"]
+    optional = [c["topic"] for c in video["chapters"] if c.get("optional")]
+    assert optional == ["risk", "release"]
+
+
+def test_change_comes_before_risks(analyzed):
+    def swap(data):
+        chapters = data["chapters"]
+        chapters[4], chapters[5] = chapters[5], chapters[4]
+
+    result = validate(analyzed, swap)
+
+    assert "data, change, risk" in result["errors"][0]
+
+
+@pytest.mark.parametrize(("tables", "warned"), [(2, False), (3, True)])
+def test_too_many_tables_are_warned(analyzed, tables, warned):
+    def fill(data):
+        for chapter in data["chapters"][:tables]:
+            show(chapter["scenes"][0], panel={**TABLE, "rows": [["1", "a"]]})
+
+    result = validate(analyzed, fill)
+
+    assert result["valid"], result["errors"]
+    assert any("Tabelas demais" in w for w in result["warnings"]) is warned
+
+
+def test_unused_readme_pictures_are_pointed_out(analyzed, monkeypatch):
+    picture = SimpleNamespace(id="img1", data_url="data:image/png;base64,", alt="Tela")
+    monkeypatch.setattr(script.pictures, "pictures_of", lambda _: [picture])
+
+    unused = validate(analyzed)
+    used = validate(
+        analyzed,
+        lambda d: show(first_scene(d), 0, panel={"type": "picture", "id": "img1"}),
+    )
+
+    assert any("nenhuma apareceu" in w for w in unused["warnings"])
+    assert not any("nenhuma apareceu" in w for w in used["warnings"])

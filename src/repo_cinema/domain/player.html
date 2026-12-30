@@ -108,6 +108,7 @@ svg.i{width:22px;height:22px;fill:currentColor}
 #track{position:relative;height:22px;display:flex;align-items:center}
 #segments{display:flex;gap:3px;width:100%}
 #segments span{height:5px;background:rgba(190,205,255,.22);border-radius:3px;overflow:hidden;transition:height .15s}
+#segments span.extra{opacity:.5}
 #segments i{display:block;height:100%;width:0;background:var(--tint)}
 #track:hover #segments span{height:9px}
 #seek{position:absolute;inset:0;width:100%;margin:0;opacity:0;cursor:pointer}
@@ -269,11 +270,16 @@ const KINDS = {
   screen: ["tela", "#5ec8ff", "M3 4h18v12H3zM8 21h8M12 16v5"],
   service: ["serviço", "#7aa2ff", "M4 4h16v6H4zM4 14h16v6H4zM7 7h.5M7 17h.5"],
   database: ["banco de dados", "#b494ff", "M4 6c0-4 16-4 16 0s-16 4-16 0M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0"],
+  cache: ["cache", "#ff9f7a", "M13 2L4 14h7l-1 8 9-12h-7z"],
+  storage: ["arquivos", "#c3a6ff", "M3 6h6l2 3h10v11H3z"],
+  gateway: ["porta de entrada", "#59d6d6", "M12 3l8 3v6c0 5-4 8-8 9c-4-1-8-4-8-9V6zM8 12h8M13 9l3 3l-3 3"],
+  cdn: ["CDN", "#8fd16f", "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18"],
+  system: ["sistema", "#7aa2ff", "M3 4h18v16H3zM3 9h18M9 9v11"],
   queue: ["fila", "#ff8fc7", "M4 6h4v12H4zM10 6h4v12h-4zM16 6h4v12h-4z"],
   job: ["tarefa", "#ffd36b", "M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"],
   external: ["externo", "#5fe0b0", "M14 4h6v6M20 4l-9 9M19 14v6H4V5h6"],
 };
-const TINTS = {project: "#8fb4ff", overview: "#6ea8ff", flow: "#4fd8b0", decision: "#ffc861", data: "#b99bff", risk: "#ff8272", change: "#ffc861"};
+const TINTS = {project: "#8fb4ff", overview: "#6ea8ff", flow: "#4fd8b0", decision: "#ffc861", data: "#b99bff", risk: "#ff8272", change: "#ffc861", release: "#c9d2ea"};
 
 // texto do repositório só entra por textContent
 function el(tag, text, parent) {
@@ -561,9 +567,12 @@ function card(id) {
   svg("rect", {x: -W / 2, y: -H / 2, width: W, height: H, rx: 15}, g);
   svg("circle", {cx: -W / 2 + 33, cy: 0, r: 22}, g);
   svg("path", {class: "icon", d: icon, transform: `translate(${-W / 2 + 21} -12)`}, g);
-  const name = wrap(part.name, W - 78, 19.5, 650, 3), under = wrap(part.group || kind, W - 78, 14, 500, name.length > 2 ? 1 : 2);
+  // uma palavra mais larga que a peça seria partida no meio: diminui a letra
+  const longest = Math.max(...part.name.split(" ").map(word => Diagram.textWidth(word, 19.5, 650)));
+  const size = Math.max(14, Math.min(19.5, Math.floor(19.5 * (W - 80) / longest * 2) / 2));
+  const name = wrap(part.name, W - 78, size, 650, 3), under = wrap(part.group || kind, W - 78, 14, 500, name.length > 2 ? 1 : 2);
   let y = -(name.length * 22 + under.length * 17) / 2 - 1;
-  for (const line of name) svg("text", {x: -W / 2 + 65, y: (y += 22) - 5}, g).textContent = line;
+  for (const line of name) svg("text", {x: -W / 2 + 65, y: (y += 22) - 5, style: `font-size:${size}px`}, g).textContent = line;
   for (const line of under) svg("text", {class: "group", x: -W / 2 + 65, y: (y += 17) - 2}, g).textContent = line;
   return g;
 }
@@ -592,7 +601,7 @@ function show(index) {
   current = index;
   caption = -1;
   const scene = scenes[index], {code, panel, hero, staged} = scene;
-  $("chapter").textContent = `${scene.c + 1} · ${video.chapters[scene.c].title}`;
+  $("chapter").textContent = `${scene.c + 1} · ${chapterName(scene.c)}`;
   $("heading").textContent = scene.title;
   shrink($("heading"), 34, 22, size => $("heading").offsetHeight < size * 2);
   $("hero").classList.toggle("away", !hero);
@@ -694,9 +703,11 @@ function showPanel(scene) {
   shrink($("panel"), size, 14, now => boxes.every(box => box.offsetHeight <= $("panel").clientHeight && box.scrollWidth <= box.clientWidth)
     && (now <= 16 || [...$("panel").querySelectorAll("pre div")].every(row => row.offsetHeight < now * 2.4)));
   const at = scene.cues ? firstAt(scene.cues.screen, items.length) : cues(scene, items.map(item => item.text), !items[0]?.wait);
+  // terminal e árvore não têm cabeçalho próprio: sem a primeira linha, a janela fica vazia
+  const enters = ["terminal", "tree"].includes(panel.type) ? at.map((time, i) => i ? time : Math.min(time, .4)) : at;
   const late = new Set(items.flatMap(item => item.nodes));
   entries.push(...boxes.filter(box => !late.has(box)).map(node => ({node, at: .05})),
-    ...items.flatMap((item, i) => item.nodes.map(node => ({node, at: at[i]}))));
+    ...items.flatMap((item, i) => item.nodes.map(node => ({node, at: enters[i]}))));
   lights = scene.cues ? lightsOf(scene.cues.screen, items.map(item => [...item.nodes, ...(item.box ? [item.box] : [])]))
     : turns(scene, items.map(item => item.nodes), at, items.map(item => item.text));
 }
@@ -779,6 +790,8 @@ function sceneAt(t) {
   while (index > 0 && scenes[index].start > t) index--;
   return index;
 }
+// capítulo opcional: quem só quer o essencial pode parar antes dele
+const chapterName = c => (video.chapters[c].optional ? "Extra · " : "") + video.chapters[c].title;
 const tintOf = c => TINTS[video.chapters[c]?.topic] ?? TINTS.overview;
 
 function draw() {
@@ -805,7 +818,7 @@ function draw() {
   subtitle(scene, elapsed);
   $("seek").value = time;
   $("time").textContent = `${clock(time)} / ${clock(video.duration)}`;
-  $("now").textContent = `· ${video.chapters[scene.c].title}`;
+  $("now").textContent = `· ${chapterName(scene.c)}`;
   let before = 0;
   [...$("segments").children].forEach((segment, i) => {
     segment.firstChild.style.width = `${clamp01((time - before) / lengths[i]) * 100}%`;
@@ -1169,8 +1182,9 @@ function tab(name) {
 }
 
 const lengths = video.chapters.map(c => c.scenes.reduce((sum, s) => sum + s.duration, 0));
-for (const length of lengths) {
+for (const [c, length] of lengths.entries()) {
   const segment = el("span", undefined, $("segments"));
+  if (video.chapters[c].optional) segment.className = "extra";
   segment.style.flex = `${length} 1 0`;
   el("i", undefined, segment);
 }
@@ -1180,7 +1194,7 @@ $("track").onpointermove = e => {
   const box = $("track").getBoundingClientRect();
   const t = clamp01((e.clientX - box.left) / box.width) * video.duration;
   const scene = scenes[sceneAt(t)];
-  $("tip").textContent = `${clock(t)} · ${video.chapters[scene.c].title}`;
+  $("tip").textContent = `${clock(t)} · ${chapterName(scene.c)}`;
   $("tip").style.left = `${Math.max(80, Math.min(box.width - 80, e.clientX - box.left))}px`;
   $("tip").hidden = false;
 };

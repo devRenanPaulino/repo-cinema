@@ -2,7 +2,7 @@
 
 import re
 
-from repo_cinema.domain.script import Scene, Script
+from repo_cinema.domain.script import OPTIONAL_TOPICS, Scene, Script
 
 # fala calma em português; o áudio vai substituir esta estimativa
 WORDS_PER_SECOND = 2.4
@@ -22,9 +22,10 @@ def build(script: Script, code: dict[tuple[int, int], dict]) -> dict:
             item = _scene(scene, start, code.get((c, s)))
             start = round(start + item["duration"], 1)
             scenes.append(item)
-        chapters.append(
-            {"topic": chapter.topic, "title": chapter.title, "scenes": scenes}
-        )
+        entry = {"topic": chapter.topic, "title": chapter.title, "scenes": scenes}
+        if chapter.topic in OPTIONAL_TOPICS:
+            entry["optional"] = True
+        chapters.append(entry)
 
     return {
         "mode": script.mode,

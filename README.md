@@ -13,7 +13,7 @@ Você informa a URL de um repositório e recebe um `player.html`, um arquivo só
 | Aba | O que traz |
 |---|---|
 | Vídeo | Primeiro o que é o projeto e para quem serve, depois como ele funciona por dentro |
-| Diagrama | Todas as peças do sistema, em grupos, e quem fala com quem |
+| Diagrama | Todas as peças do sistema, em grupos, e quem fala com quem; e uma visão geral, com quem usa e os serviços de fora |
 | Relatório | A análise completa, com a prova de cada afirmação |
 
 O vídeo tem dois modos, que podem ficar no mesmo arquivo:
@@ -21,7 +21,7 @@ O vídeo tem dois modos, que podem ficar no mesmo arquivo:
 | Modo | Duração | Para quem | Capítulos |
 |---|---|---|---|
 | Curto (padrão) | de 80 a 95 segundos | Quem quer saber se o projeto serve para si | projeto, partes, um fluxo, uma decisão |
-| Completo | de 4 a 6 minutos; até 8, com três fluxos que façam falta | Quem vai trabalhar no projeto | projeto, partes, até três fluxos, dados, riscos, como mudar |
+| Completo | essencial em até 4 minutos; com os opcionais, até 6 (8 com três fluxos que façam falta) | Quem vai trabalhar no projeto | projeto, partes, até três fluxos, dados, como mudar; no fim, opcionais, riscos e publicação |
 
 As cenas mostram o que ajuda a entender aquele ponto: peças do diagrama, código real com arquivo e linha, terminal, pedido e resposta HTTP, tabela, árvore de pastas, um número ou uma tela que o README mostra. Se o README não tiver imagem aproveitável, o vídeo segue sem ela.
 
@@ -111,7 +111,7 @@ Os testes ficam em `tests/`, separados por camada. Para medir a leitura de depen
 - A voz do player usa uma voz em português instalada no sistema. Sem ela, ficam só as legendas.
 - A análise fica em memória. Se o servidor reiniciar, é preciso analisar de novo.
 - O diagrama vai até 30 peças e 50 setas. Um sistema maior precisa agrupar partes em uma peça.
-- A conferência das setas só vale para o que aparece em imports. Uma seta que o código não mostra sai tracejada. HTTP, fila e banco não aparecem em imports e não são conferidos.
+- A conferência das setas só vale para o que aparece em imports. Uma seta que o código não mostra sai tracejada. As regras do desenho e de onde vêm estão em `docs/diagrama.md`. HTTP, fila e banco não aparecem em imports e não são conferidos.
 - Só entram no vídeo imagens PNG, JPEG e WebP que estão no próprio repositório: até três, de até 1,5 MB cada. Nada é baixado de outro endereço.
 - Repositórios de mesmo dono e nome em hosts diferentes usam a mesma pasta de saída.
 - No máximo 5 projetos abertos ao mesmo tempo. As pastas temporárias são apagadas quando o servidor encerra normalmente, mas podem sobrar se o processo for morto.
@@ -162,11 +162,11 @@ O relatório segue sempre o mesmo modelo, montado pelo servidor: visão geral co
 
 O resultado é um arquivo só, `repo-cinema-output/<dono>+<nome>/player.html`, na sua pasta de usuário, que continua lá depois que o clone é apagado. O diagrama e o relatório entram assim que a análise é aprovada, e o vídeo, quando o roteiro termina. A variável `REPO_CINEMA_OUTPUT` muda o local. Rodar de novo substitui o arquivo.
 
-Para ver o vídeo, abra o `player.html` no Chrome ou no Edge. Um clique pausa, e o teclado segue o YouTube (espaço, setas, `F`). A aba Relatório mostra o documento e permite salvar em PDF. Quem recebe o arquivo recebe também o diagrama e o relatório. O botão de baixar grava o vídeo em MP4 pela própria aba, no Chrome ou no Edge, no tempo de duração dele, com a opção de gravar sua voz. Na aba Diagrama, arraste para mover, role para aproximar e clique em uma peça para ver o que ela faz, com quem fala e o link dos arquivos dela no repositório. Dá para acender só um fluxo e trocar o fundo. Para usar em outro lugar:
+Para ver o vídeo, abra o `player.html` no Chrome ou no Edge. Um clique pausa, e o teclado segue o YouTube (espaço, setas, `F`). A aba Relatório mostra o documento e permite salvar em PDF. Quem recebe o arquivo recebe também o diagrama e o relatório. O botão de baixar grava o vídeo em MP4 pela própria aba, no Chrome ou no Edge, no tempo de duração dele, com a opção de gravar sua voz. Na aba Diagrama, arraste para mover, role para aproximar e clique em uma peça para ver o que ela faz, com quem fala e o link dos arquivos dela no repositório. No seletor, escolha a arquitetura completa, a visão geral ou só um fluxo; também dá para trocar o fundo. Para usar em outro lugar:
 
 | Opção | Resultado |
 |---|---|
-| Baixar PNG ou Copiar imagem | A imagem pronta, do sistema inteiro |
+| Baixar PNG ou Copiar imagem | A imagem pronta, com título e legenda, do que estiver escolhido no seletor |
 | Abrir no draw.io | Abre já com o diagrama editável. O desenho vai no próprio endereço e não é enviado ao servidor |
 | Abrir no Excalidraw | Copia o diagrama e abre o site. Lá, cole com `Ctrl+V` |
 | Copiar Mermaid | Texto para README, Notion e GitHub |

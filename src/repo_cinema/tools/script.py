@@ -10,7 +10,7 @@ def prepare_script(project_id: str, mode: Mode = "short") -> dict:
     """Instruções e material para escrever o roteiro do vídeo. Só funciona depois
     de validate_analysis devolver valid verdadeiro.
 
-    mode short: cerca de 90 segundos, o padrão. full: de 4 a 6 minutos, quando a
+    mode short: cerca de 90 segundos, o padrão. full: essencial em até 4 minutos, mais extras, quando a
     pessoa pede o vídeo completo, longo ou detalhado. Os dois cabem no mesmo arquivo.
     """
     try:

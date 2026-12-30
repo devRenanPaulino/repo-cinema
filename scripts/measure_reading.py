@@ -1,14 +1,14 @@
 """Mede a leitura de imports contra o conjunto de referência em tests/golden.
 
-uv run python scripts/measure_reading.py [pasta-de-cache]
+uv run python scripts/measure_reading.py [pasta-de-cache] [-v]
 
 Clona cada repositório no commit anotado (só na primeira vez) e diz quantas das
 ligações conferidas à mão o motor encontrou. Não executa código dos repositórios.
 """
 
+import argparse
 import json
 import subprocess
-import sys
 import tempfile
 import time
 from pathlib import Path
@@ -20,20 +20,35 @@ GOLDEN = Path(__file__).parent.parent / "tests" / "golden" / "repositories.json"
 
 def fetch(entry: dict, cache: Path) -> Path:
     folder = cache / entry["name"]
-    if not folder.is_dir():
-        git = ["git", "-C", str(folder), "-c", "core.symlinks=false"]
-        subprocess.run(["git", "init", "-q", str(folder)], check=True)
+    if folder.is_dir():
+        return folder
+    # clona ao lado e só dá o nome definitivo no fim: um download que falha não deixa
+    # uma pasta vazia que passaria por clone pronto
+    with tempfile.TemporaryDirectory(dir=cache, ignore_cleanup_errors=True) as partial:
+        clone = Path(partial) / "clone"
+        git = ["git", "-C", str(clone), "-c", "core.symlinks=false"]
+        subprocess.run(["git", "init", "-q", str(clone)], check=True)
         subprocess.run(
             [*git, "fetch", "-q", "--depth", "1", entry["url"], entry["commit"]],
             check=True,
         )
         subprocess.run([*git, "checkout", "-q", "FETCH_HEAD"], check=True)
+        clone.rename(folder)
     return folder
 
 
 def main() -> None:
-    default = Path(tempfile.gettempdir()) / "repo-cinema-golden"
-    cache = Path(sys.argv[1]) if len(sys.argv) > 1 else default
+    parser = argparse.ArgumentParser(description="Mede a leitura de imports.")
+    parser.add_argument(
+        "cache",
+        nargs="?",
+        type=Path,
+        default=Path(tempfile.gettempdir()) / "repo-cinema-golden",
+        help="pasta onde os repositórios são clonados",
+    )
+    parser.add_argument("-v", action="store_true", help="mostra o que faltou")
+    args = parser.parse_args()
+    cache = args.cache
     cache.mkdir(parents=True, exist_ok=True)
 
     found_total = expected_total = 0
@@ -57,7 +72,7 @@ def main() -> None:
             f"{entry['language']:<11}{entry['name']:<32}{found:>3}/"
             f"{len(entry['expected']):<3} ligações no total: {edges:<6}{seconds:.1f} s"
         )
-        if "-v" in sys.argv:
+        if args.v:
             for source, target in missing:
                 print(f"    faltou {source} -> {target}")
 

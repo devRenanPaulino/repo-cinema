@@ -1,4 +1,7 @@
-"""Único módulo que usa o Tree-sitter. Ele só monta a árvore do código, sem executá-lo."""
+"""Lê símbolos e rotas com o Tree-sitter, sem executar o código.
+
+As dependências entre arquivos são lidas em import_parser.py.
+"""
 
 from collections.abc import Iterator
 from dataclasses import replace

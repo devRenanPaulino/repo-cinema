@@ -12,8 +12,9 @@ CONFIG_NAMES = ("tsconfig.json", "jsconfig.json")
 _JSON_NOISE = re.compile(
     r'("(?:[^"\\\n]|\\.)*"?)|//[^\n]*|/\*(?s:.*?)(?:\*/|\Z)|,(?=\s*[}\]])'
 )
-# um tsconfig de verdade tem poucos apelidos
+# um tsconfig ou package.json de verdade tem poucos apelidos
 MAX_ALIASES = 200
+MAX_TARGETS = 20
 
 
 @dataclass(frozen=True)
@@ -87,7 +88,7 @@ def aliases_of(path: str, configs: dict[str, dict]) -> list[Alias]:
         prefix, star, suffix = pattern.partition("*")
         targets = tuple(
             found
-            for value in values
+            for value in values[:MAX_TARGETS]
             if isinstance(value, str) and (found := join(base, value)) is not None
         )
         aliases.append(Alias(scope, prefix, suffix, targets, exact=not star))
@@ -110,8 +111,13 @@ def wildcard(text: str, prefix: str, suffix: str, exact: bool) -> str | None:
     return text[len(prefix) : len(text) - len(suffix)]
 
 
-def package_entries(folder: str, manifest: dict) -> tuple[str, dict[str, str]] | None:
-    """Nome do pacote e o arquivo de cada entrada ("" é o pacote em si)."""
+def package_entries(
+    folder: str, manifest: dict
+) -> tuple[str, dict[str, str], list[tuple[str, str, str]]] | None:
+    """Nome do pacote, o arquivo de cada entrada ("" é o pacote em si) e os padrões.
+
+    Cada padrão é (antes do "*", depois do "*", arquivo), do mais específico ao menos.
+    """
     name = manifest.get("name")
     if not isinstance(name, str) or not name:
         return None
@@ -143,7 +149,12 @@ def package_entries(folder: str, manifest: dict) -> tuple[str, dict[str, str]] |
             if found is not None:
                 entries[""] = found
 
-    return name, entries
+    patterns = []
+    for key in [k for k in entries if "*" in k]:
+        prefix, _, suffix = key.partition("*")
+        patterns.append((prefix, suffix, entries.pop(key)))
+    patterns.sort(key=lambda p: (-len(p[0]), -len(p[1])))
+    return name, entries, patterns[:MAX_ALIASES]
 
 
 def _folder(path: str) -> str:

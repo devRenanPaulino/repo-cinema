@@ -8,14 +8,11 @@ from collections import defaultdict
 from collections.abc import Callable
 from pathlib import PurePosixPath
 
-from repo_cinema.domain import js_modules
+from repo_cinema.domain import js_modules, reexports
 from repo_cinema.domain.source_file import ParsedFile
 
 # um nome declarado em mais lugares que isto não diz a qual deles se refere
 MAX_DECLARERS = 5
-# arquivos de repasse percorridos atrás de um nome: largura e profundidade
-MAX_BARREL = 500
-MAX_FORWARD_DEPTH = 10
 # métodos da biblioteca padrão que quase todo tipo tem: o nome não diz de quem é
 COMMON_METHODS = frozenset(
     """
@@ -132,6 +129,7 @@ def _go(files: dict[str, ParsedFile], modules: dict[str, str]) -> dict[str, set[
             # import só pelo efeito (_), ou nada reconhecido: um arquivo do pacote
             links[path] |= used or {_main_file(members, package)}
 
+        reachable = list(dict.fromkeys(reachable))[:MAX_NAMESPACES]
         # "h.Make()": o método está em um só arquivo dos pacotes ao alcance
         for name in parsed.calls - parsed.members - COMMON_METHODS:
             owners = set().union(*(methods.get((f, name), set()) for f in reachable))
@@ -169,6 +167,9 @@ def _namespaces(family: str, files: dict[str, ParsedFile]) -> dict[str, set[str]
         if item.alias == "global"
     ]
 
+    # "a.B" pode ser um namespace e também um tipo: só o tipo tem membros
+    known = {n for parsed in files.values() for n in namespaces_of(parsed)}
+
     by_name: dict[str, list[str]] = defaultdict(list)
     for path in files:
         by_name[PurePosixPath(path).name].append(path)
@@ -187,6 +188,7 @@ def _namespaces(family: str, files: dict[str, ParsedFile]) -> dict[str, set[str]
     for path, parsed in files.items():
         visible = [*namespaces_of(parsed), *everywhere]
         if family == "cs":
+            visible.append("")  # tipo sem namespace é visto de todo lugar
             for namespace in namespaces_of(parsed)[:MAX_NAMESPACES]:
                 parts = namespace.split(".")[:20]
                 visible += [".".join(parts[:n]) for n in range(1, len(parts))]
@@ -202,7 +204,7 @@ def _namespaces(family: str, files: dict[str, ParsedFile]) -> dict[str, set[str]
             aliases[short] = item.target
             # "import a.b.C" já é uma ligação, mesmo sem uso reconhecido
             if family == "jvm" or family == "php":
-                links[path] |= _declarers(declared, item.target)
+                links[path] |= _declarers(declared, item.target, known)
 
         visible = list(dict.fromkeys(visible))[:MAX_NAMESPACES]
         for name in parsed.calls - COMMON_METHODS:
@@ -210,19 +212,23 @@ def _namespaces(family: str, files: dict[str, ParsedFile]) -> dict[str, set[str]
             # o "using" pode ser implícito: basta o nome ser de um arquivo só
             if len(owners) > 1:
                 seen_here = set(visible)
-                owners = {p for p in owners if files[p].namespaces & seen_here}
+                owners = {
+                    p
+                    for p in owners
+                    if not files[p].namespaces or files[p].namespaces & seen_here
+                }
             if len(owners) == 1:
                 links[path] |= owners
         for name in parsed.names:
             if name in aliases:
-                links[path] |= _declarers(declared, aliases[name])
+                links[path] |= _declarers(declared, aliases[name], known)
                 continue
             for namespace in visible:
-                links[path] |= _declarers(declared, _join(namespace, name))
+                links[path] |= _declarers(declared, _join(namespace, name), known)
 
         for kind, name in parsed.qualified:
-            if kind == "file":
-                links[path] |= _by_suffix(by_name, name, path)
+            if kind in ("file", "dir", "suffix"):
+                links[path] |= _by_suffix(by_name, kind, name, path)
                 continue
             if kind == "route":
                 matches = [
@@ -231,12 +237,12 @@ def _namespaces(family: str, files: dict[str, ParsedFile]) -> dict[str, set[str]
                     if full == name or full.endswith(f".{name}")
                 ]
                 if len(matches) == 1:
-                    links[path] |= _declarers(declared, matches[0])
+                    links[path] |= _declarers(declared, matches[0], known)
                 continue
             head, _, tail = name.partition(".")
             if head in aliases:
                 name = _join(aliases[head], tail)
-            links[path] |= _declarers(declared, name)
+            links[path] |= _declarers(declared, name, known)
 
     return links
 
@@ -245,19 +251,32 @@ def _join(namespace: str, name: str) -> str:
     return f"{namespace}.{name}" if namespace and name else namespace or name
 
 
-def _declarers(declared: dict[str, set[str]], name: str) -> set[str]:
+def _declarers(
+    declared: dict[str, set[str]], name: str, namespaces: set[str]
+) -> set[str]:
     found = declared.get(name, set())
     if not found and "." in name:
-        # membro de um tipo, como "import static a.B.metodo"
-        found = declared.get(name.rsplit(".", 1)[0], set())
+        # membro de um tipo, como "import static a.B.metodo"; se "a.B" também é um
+        # namespace, um nome que não existe nele não diz nada sobre o tipo
+        owner = name.rsplit(".", 1)[0]
+        if owner not in namespaces:
+            found = declared.get(owner, set())
     return found if len(found) <= MAX_DECLARERS else set()
 
 
-def _by_suffix(by_name: dict[str, list[str]], written: str, importer: str) -> set[str]:
+def _by_suffix(
+    by_name: dict[str, list[str]], kind: str, written: str, importer: str
+) -> set[str]:
     """Arquivo de um require: o caminho escrito, ou o único que termina como ele."""
     exact = js_modules.join(_folder(importer), written.lstrip("/"))
-    if exact and exact in by_name.get(PurePosixPath(exact).name, ()):
+    if (
+        kind != "suffix"
+        and exact
+        and exact in by_name.get(PurePosixPath(exact).name, ())
+    ):
         return {exact}
+    if kind == "dir":
+        return set()
 
     parts = [p for p in written.split("/") if p not in ("", ".", "..")]
     wanted = "/".join(parts)
@@ -286,18 +305,16 @@ def _rust(files: dict[str, ParsedFile], crates: dict[str, str]) -> dict[str, set
             and (target := _module_file(files, _join_path(children[path], i.target)))
         }
 
-    # cada caminho é procurado uma vez: sem isso, vários "pub use x::*" que não
-    # existem se chamam uns aos outros e o custo cresce exponencialmente
-    located: dict[tuple[str, str], str | None] = {}
+    # caminho escrito -> (arquivo do módulo, nomes que sobram), sem seguir "pub use"
+    located: dict[tuple[str, str], tuple[str, list[str]] | None] = {}
 
-    def locate(path: str, written: str, depth: int = 0) -> str | None:
+    def locate(path: str, written: str) -> tuple[str, list[str]] | None:
         key = (path, written)
         if key not in located:
-            located[key] = None  # em andamento: corta o ciclo
-            located[key] = search(path, written, depth)
+            located[key] = search(path, written)
         return located[key]
 
-    def search(path: str, written: str, depth: int) -> str | None:
+    def search(path: str, written: str) -> tuple[str, list[str]] | None:
         head, *rest = written.split(".")
         root = next((r for r in roots if path.startswith(f"{r}/") or not r), "")
         if head == "crate":
@@ -329,34 +346,44 @@ def _rust(files: dict[str, ParsedFile], crates: dict[str, str]) -> dict[str, set
             current = current or next(
                 (c for c in crates.values() if _folder(c) == base), None
             )
-        return follow(current, rest[used:], depth) if current else None
+        return (current, rest[used:]) if current else None
 
-    def follow(current: str, names: list[str], depth: int) -> str:
-        """Segue "pub use" até o arquivo que define o primeiro nome."""
-        if not names or depth >= 4 or names[0] in files[current].declares:
-            return current
-        name = names[0]
-        forwards = exported.get(current, ([], []))
-        for item in forwards[0]:
-            if item.names and item.names[0][0] == name:
-                target = locate(current, item.target, depth + 1)
-                if target is None:
-                    return current
-                return follow(target, names[1:], depth + 1)
-        for item in forwards[1][:MAX_BARREL]:
-            target = locate(current, item.target, depth + 1)
-            if target and name in files[target].declares:
-                return target
+    # "pub use" de um módulo inteiro, como "pub extern crate x as y"
+    module_names: dict[str, dict[str, str]] = {}
+    forwards: dict[str, reexports.Module] = {}
+
+    def module_of(path: str) -> reexports.Module:
+        if path not in forwards:
+            named: dict[str, tuple[str, str]] = {}
+            stars: list[str] = []
+            whole = module_names.setdefault(path, {})
+            for item in files[path].imports:
+                if not item.exported or not (found := locate(path, item.target)):
+                    continue
+                target, rest = found
+                if item.wildcard:
+                    if not rest:
+                        stars.append(target)
+                # o mesmo nome repassado duas vezes (tipo e macro): vale o primeiro
+                elif item.names and rest:
+                    named.setdefault(item.names[0][0], (target, rest[0]))
+                elif item.names:
+                    whole.setdefault(item.names[0][0], target)
+            forwards[path] = (files[path].declares, named, stars)
+        return forwards[path]
+
+    exports = reexports.Exports(module_of)
+
+    def follow(current: str, names: list[str]) -> str:
+        """Arquivo que define o primeiro nome pedido ao módulo."""
+        for _ in range(reexports.MAX_DEPTH):
+            if not names or names[0] in files[current].declares:
+                break
+            module_of(current)
+            if names[0] not in module_names[current]:
+                return exports.of(current).get(names[0], current)
+            current, names = module_names[current][names[0]], names[1:]
         return current
-
-    # por arquivo: os "pub use" com nome e os com "*"
-    exported = {
-        path: (
-            [i for i in parsed.imports if i.exported and i.names],
-            [i for i in parsed.imports if i.exported and i.wildcard],
-        )
-        for path, parsed in files.items()
-    }
 
     links: dict[str, set[str]] = defaultdict(set)
     for path, parsed in files.items():
@@ -364,8 +391,8 @@ def _rust(files: dict[str, ParsedFile], crates: dict[str, str]) -> dict[str, set
         used = [i.target for i in parsed.imports if i.alias != "mod"]
         used += [name for _, name in parsed.qualified]
         for written in used:
-            if target := locate(path, written):
-                links[path].add(target)
+            if found := locate(path, written):
+                links[path].add(follow(*found))
 
     return links
 
@@ -441,37 +468,6 @@ def _normalize(path: str) -> str:
 
 # JavaScript, TypeScript e Dart: seguir o arquivo que só repassa
 
-# nome pedido -> (arquivo de origem, nome lá); origem com "*" repassa tudo
-Forwards = dict[str, list[tuple[str, dict[str, str] | None]]]
-
-
-def _follow(
-    files: dict[str, ParsedFile],
-    forwards: Forwards,
-    current: str,
-    name: str,
-    seen: set[str],
-    depth: int = 0,
-) -> str | None:
-    """Arquivo que define o nome pedido a "current", ou None se não der para saber."""
-    # "seen" só evita ciclo e largura; a profundidade é contada à parte
-    if current not in files or current in seen or depth > MAX_FORWARD_DEPTH:
-        return None
-    if len(seen) >= MAX_BARREL:
-        return None
-    seen.add(current)
-    if name in files[current].declares:
-        return current
-    for target, names in forwards.get(current, ()):
-        if names is None:
-            if found := _follow(files, forwards, target, name, seen, depth + 1):
-                return found
-        elif name in names:
-            original = names[name]
-            found = _follow(files, forwards, target, original, set(seen), depth + 1)
-            return found or target
-    return None
-
 
 def _scripts(
     files: dict[str, ParsedFile], locate: Callable[[str, str], str | None]
@@ -481,13 +477,20 @@ def _scripts(
         for path, parsed in files.items()
         for item in parsed.imports
     }
-    forwards: Forwards = defaultdict(list)
+    forwards: dict[str, reexports.Module] = {}
     for path, parsed in files.items():
+        named: dict[str, tuple[str, str]] = {}
+        stars: list[str] = []
         for item in parsed.imports:
             target = targets[path, item.target]
-            if item.exported and target:
-                names = None if item.wildcard else dict(item.names)
-                forwards[path].append((target, names))
+            if not item.exported or not target:
+                continue
+            if item.wildcard:
+                stars.append(target)
+            for exposed, original in item.names:
+                named[exposed] = (target, original)
+        forwards[path] = (parsed.declares, named, stars)
+    exports = reexports.Exports(forwards.get)
 
     links: dict[str, set[str]] = defaultdict(set)
     for path, parsed in files.items():
@@ -498,9 +501,8 @@ def _scripts(
             if item.exported or item.wildcard or not item.names:
                 links[path].add(target)
                 continue
-            for _, original in item.names:
-                found = _follow(files, forwards, target, original, set())
-                links[path].add(found or target)
+            found = exports.of(target)
+            links[path].update(found.get(name, target) for _, name in item.names)
 
     return links
 
@@ -520,11 +522,21 @@ def _dart(
             found = _normalize(_join_path(_folder(path), uri))
         return found if found in files else None
 
-    forwards: Forwards = defaultdict(list)
+    forwards: dict[str, reexports.Module] = {}
+    barrels: set[str] = set()
     for path, parsed in files.items():
-        for item in parsed.imports:
-            if item.exported and (target := locate(path, item.target)):
-                forwards[path].append((target, None))
+        stars = [
+            target
+            for item in parsed.imports
+            if item.exported and (target := locate(path, item.target))
+        ]
+        if any(i.alias == "export" for i in parsed.imports):
+            barrels.add(path)
+        forwards[path] = (parsed.declares, {}, stars)
+    exports = reexports.Exports(forwards.get)
+
+    # o que cada "part" herda da biblioteca, calculado uma vez
+    inherited: dict[str, list] = {}
 
     # "part" não tem import próprio: enxerga o que a biblioteca importa e declara
     libraries: dict[str, str] = {}
@@ -541,7 +553,11 @@ def _dart(
         library = libraries.get(path)
         imports = [(path, item) for item in parsed.imports]
         if library:
-            imports += [(library, i) for i in files[library].imports if not i.exported]
+            if library not in inherited:
+                inherited[library] = [
+                    (library, i) for i in files[library].imports if not i.exported
+                ][: reexports.MAX_BARREL]
+            imports += inherited[library]
             for sibling in [library, *pieces[library]][:100]:
                 if used & files[sibling].declares:
                     links[path].add(sibling)
@@ -554,16 +570,15 @@ def _dart(
                 links[path].add(target)
                 continue
             # o que a parte não usa não é ligação dela
-            if origin != path and target not in forwards:
+            if origin != path and target not in barrels:
                 if used & files[target].declares:
                     links[path].add(target)
                 continue
             found = set()
-            if target in forwards:
+            if target in barrels:
                 # só o arquivo de repasse tem o caminho até quem define
-                for name in used:
-                    if owner := _follow(files, forwards, target, name, set()):
-                        found.add(owner)
+                index = exports.of(target)
+                found = {index[name] for name in used & index.keys()}
             links[path] |= found or ({target} if origin == path else set())
 
     return links

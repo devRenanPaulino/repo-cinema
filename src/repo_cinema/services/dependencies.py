@@ -27,7 +27,7 @@ def graph_of(project: Project) -> dict[str, set[str]]:
         return None if text is None else "\n".join(mapping.split_lines(text))
 
     configs: dict[str, dict] = {}
-    packages: dict[str, tuple[str, dict[str, str]]] = {}
+    packages: dict[str, tuple[str, dict[str, str], list]] = {}
     go_modules: dict[str, str] = {}
     crates: dict[str, str] = {}
     dart_packages: dict[str, str] = {}
@@ -43,7 +43,7 @@ def graph_of(project: Project) -> dict[str, set[str]]:
         elif name == "package.json" and (text := read(path)) is not None:
             entry = js_modules.package_entries(folder, js_modules.load(text))
             if entry:
-                packages[entry[0]] = (folder, entry[1])
+                packages[entry[0]] = (folder, *entry[1:])
         elif name == "go.mod" and (text := read(path)) is not None:
             if module := facts.go_module(text):
                 go_modules[module] = folder

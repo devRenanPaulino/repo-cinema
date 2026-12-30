@@ -600,3 +600,199 @@ def test_java_static_wildcard_import(tmp_path):
     )
 
     assert found["c/C.java"] == {"a/B.java"}
+
+
+def test_most_specific_exports_pattern_wins(tmp_path):
+    found = graph(
+        tmp_path,
+        {
+            "ui/package.json": (
+                '{"name": "@a/ui", "exports":'
+                ' {"./*": "./src/*.ts", "./icons/*": "./gen/*.ts"}}'
+            ),
+            "ui/src/icons/x.ts": "",
+            "ui/gen/x.ts": "",
+            "app.ts": 'import "@a/ui/icons/x"\n',
+        },
+    )
+
+    assert found["app.ts"] == {"ui/gen/x.ts"}
+
+
+@pytest.mark.parametrize(
+    ("files", "user", "text"),
+    [
+        (
+            {
+                "ui/package.json": '{"name": "u", "exports": {'
+                + ",".join(f'"./a{i}/*": "./*.ts"' for i in range(20_000))
+                + "}}"
+            },
+            "app.ts",
+            "".join(f'import "u/z{i}"\n' for i in range(20_000)),
+        ),
+        (
+            {f"m{i}.ts": "export const x = 1\n" for i in range(400)}
+            | {"index.ts": "".join(f'export * from "./m{i}"\n' for i in range(400))},
+            "app.ts",
+            "import {"
+            + ",".join(f"z{i}" for i in range(20_000))
+            + "} from './index'\n",
+        ),
+        (
+            {f"p/m{i}.py": "x = 1\n" for i in range(400)}
+            | {"p/__init__.py": "".join(f"from .m{i} import *\n" for i in range(400))},
+            "app.py",
+            "from p import " + ", ".join(f"z{i}" for i in range(20_000)) + "\n",
+        ),
+        (
+            {f"m{i}.dart": "class A {}\n" for i in range(400)}
+            | {"all.dart": "".join(f"export 'm{i}.dart';\n" for i in range(400))},
+            "app.dart",
+            "import 'all.dart';\n" + "".join(f"Z{i} v{i};\n" for i in range(20_000)),
+        ),
+    ],
+    ids=["exports", "ts-barrel", "python-barrel", "dart-barrel"],
+)
+def test_many_unknown_names_stay_fast(tmp_path, files, user, text):
+    started = time.monotonic()
+
+    graph(tmp_path, files | {user: text})
+
+    assert time.monotonic() - started < 10
+
+
+@pytest.mark.parametrize("earlier_user", [False, True])
+def test_long_pub_use_chain_does_not_depend_on_file_order(tmp_path, earlier_user):
+    files = {
+        "Cargo.toml": CRATE,
+        "src/lib.rs": "".join(f"mod m{i};\n" for i in range(1, 8)),
+        "src/m7.rs": "pub struct X;\n",
+    }
+    for i in range(1, 7):
+        files[f"src/m{i}.rs"] = f"pub use crate::m{i + 1}::X;\n"
+    if earlier_user:
+        files["src/a_use.rs"] = "use crate::m1::X;\n"
+
+    found = graph(tmp_path, files)
+
+    assert found["src/m2.rs"] == {"src/m7.rs"}
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "use"),
+    [
+        (
+            ("Order.php", "<?php namespace App\\Models;\nclass Order {}\n"),
+            ("Order/Line.php", "<?php namespace App\\Models\\Order;\nclass Line {}\n"),
+            "<?php namespace App\\Models\\Order;\nclass Tax { Money $m; }\n",
+        ),
+        (
+            ("B.java", "package a;\nclass B {}\n"),
+            ("B/Line.java", "package a.B;\nclass Line {}\n"),
+            "package a.B;\nclass Tax { Money m; }\n",
+        ),
+    ],
+    ids=["php", "java"],
+)
+def test_class_named_like_the_namespace_is_not_linked(tmp_path, first, second, use):
+    name = "Order/Tax.php" if use.startswith("<?php") else "B/Tax.java"
+
+    found = graph(tmp_path, dict([first, second, (name, use)]))
+
+    assert name not in found
+
+
+@pytest.mark.parametrize(
+    ("target", "user", "text"),
+    [
+        (
+            ("A/B.cs", "namespace A;\nstatic class B { static void F() {} }\n"),
+            "C.cs",
+            "using static A.B;\nnamespace C;\nclass U { void G() { F(); } }\n",
+        ),
+        (
+            ("a/O.kt", "package a\n\nobject O { fun f() = 1 }\n"),
+            "c/U.kt",
+            "package c\n\nimport a.O.*\n\nval x = f()\n",
+        ),
+    ],
+    ids=["using-static", "kotlin-object"],
+)
+def test_members_of_an_imported_type_still_link(tmp_path, target, user, text):
+    found = graph(tmp_path, dict([target, (user, text)]))
+
+    assert found[user] == {target[0]}
+
+
+def test_csharp_type_without_namespace_is_visible_everywhere(tmp_path):
+    found = graph(
+        tmp_path,
+        {
+            "Player.cs": "public class Player {}\n",
+            "Use.cs": "namespace G { class U { Player p; } }\n",
+        },
+    )
+
+    assert found["Use.cs"] == {"Player.cs"}
+
+
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [
+        ("__DIR__.'/config.php'", "a/pub/config.php"),
+        ("dirname(__FILE__).'/config.php'", "a/pub/config.php"),
+        ("dirname(__DIR__).'/config.php'", "a/config.php"),
+        ("(dirname(__DIR__, 2) . '/config.php')", "config.php"),
+        ("dirname(dirname(__FILE__)).'/config.php'", "a/config.php"),
+        ("__DIR__.'/missing/config.php'", None),
+        ("$root.'/config.php'", None),
+        ("ROOT . '/config.php'", None),
+    ],
+)
+def test_php_require_reads_what_comes_before_the_text(tmp_path, expression, expected):
+    found = graph(
+        tmp_path,
+        {
+            "config.php": "<?php\n",
+            "a/config.php": "<?php\n",
+            "a/pub/config.php": "<?php\n",
+            "a/pub/x.php": f"<?php require {expression};\n",
+        },
+    )
+
+    assert found.get("a/pub/x.php") == ({expected} if expected else None)
+
+
+@pytest.mark.parametrize(
+    "definition", ["class Box[T]:\n    pass", "def Box[T](x):\n    pass"]
+)
+def test_python_generics_are_declarations(tmp_path, definition):
+    found = graph(
+        tmp_path,
+        {
+            "p/__init__.py": 'from .m import *\nCONFIG["Box"] = 1\n',
+            "p/m.py": definition + "\n",
+            "use.py": "from p import Box\n",
+        },
+    )
+
+    assert found["use.py"] == {"p/m.py"}
+
+
+def test_first_pub_use_of_a_repeated_name_wins(tmp_path):
+    found = graph(
+        tmp_path,
+        {
+            "Cargo.toml": CRATE,
+            "src/lib.rs": "mod a;\nmod b;\nmod c;\nmod user;\n",
+            "src/a.rs": "pub struct X;\n",
+            "src/b.rs": "pub fn derive() {}\n",
+            # o tipo e o macro com o mesmo nome, como no axum
+            "src/c.rs": "pub use crate::a::X;\npub use crate::b::X;\n",
+            "src/user.rs": "use crate::c::X;\n",
+        },
+    )
+
+    assert "src/a.rs" in found["src/user.rs"]
+    assert "src/b.rs" not in found["src/user.rs"]

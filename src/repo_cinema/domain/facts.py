@@ -4,10 +4,11 @@ import json
 import re
 import tomllib
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
+from itertools import islice
 from pathlib import PurePosixPath
 
-from repo_cinema.domain import file_rules, import_graph, js_modules
+from repo_cinema.domain import file_rules, js_modules, reexports
 
 _JS_SUFFIXES = (".ts", ".tsx", ".js", ".jsx")
 
@@ -25,8 +26,9 @@ _PY_IMPORT = re.compile(
 _PY_STAR = re.compile(
     r"^[ \t]*from[ \t]+(\.+(?:\w[\w.]*)?|\w[\w.]*)[ \t]+import[ \t]+\*", re.MULTILINE
 )
+# "[" só depois de def ou class (genéricos do 3.12): CONFIG["a"] = 1 não declara nada
 _PY_DECLARATION = re.compile(
-    r"^(?:(?:async[ \t]+)?def[ \t]+|class[ \t]+)?(\w+)(?=[ \t]*[(:=])",
+    r"^(?:(?:(?:async[ \t]+)?def|class)[ \t]+(\w+)(?=[ \t]*[\[(:])|(\w+)(?=[ \t]*[(:=]))",
     re.MULTILINE,
 )
 _ENV_PATTERNS = (
@@ -72,12 +74,14 @@ class FileIndex:
         self,
         paths: Iterable[str],
         aliases: Iterable[js_modules.Alias] = (),
-        packages: dict[str, tuple[str, dict[str, str]]] | None = None,
+        packages: dict[str, tuple[str, dict[str, str], list]] | None = None,
     ) -> None:
         self.paths = set(paths)
-        # o apelido do tsconfig mais fundo, e o padrão mais longo, valem primeiro
-        self.aliases = sorted(aliases, key=lambda a: (-len(a.scope), -len(a.prefix)))
-        # nome do pacote -> (pasta, entradas)
+        # apelidos por pasta do tsconfig; em cada uma, o padrão mais longo primeiro
+        self.aliases: dict[str, list[js_modules.Alias]] = defaultdict(list)
+        for alias in sorted(aliases, key=lambda a: -len(a.prefix)):
+            self.aliases[alias.scope].append(alias)
+        # nome do pacote -> (pasta, entradas, entradas com "*")
         self.packages = packages or {}
         self._by_name: dict[str, list[str]] = defaultdict(list)
         for path in self.paths:
@@ -145,6 +149,8 @@ def python_links(texts: dict[str, str], index: FileIndex) -> dict[str, set[str]]
             modules[path] = _python_module(path, texts[path], index)
         return modules.get(path)
 
+    exports = reexports.Exports(module_of)
+
     links: dict[str, set[str]] = {}
     for path, text in texts.items():
         found: set[str | None] = set()
@@ -157,7 +163,7 @@ def python_links(texts: dict[str, str], index: FileIndex) -> dict[str, set[str]]
                 if child:
                     found.add(child)
                 elif base and base.endswith("__init__.py"):
-                    found.add(_python_follow(module_of, base, name, set()) or base)
+                    found.add(exports.of(base).get(name, base))
                 else:
                     found.add(base)
             if not names:
@@ -192,7 +198,8 @@ def _python_module(
     path: str, text: str, index: FileIndex
 ) -> tuple[set[str], dict[str, tuple[str, str]], list[str]]:
     """O que um módulo define, repassa pelo nome e repassa inteiro."""
-    declared = set(_PY_DECLARATION.findall(text))
+    declared = {name for groups in _PY_DECLARATION.findall(text) for name in groups}
+    declared.discard("")
     named: dict[str, tuple[str, str]] = {}
     stars: list[str] = []
     for module, names in _python_from(text):
@@ -205,28 +212,6 @@ def _python_module(
         if target := python_target(path, module, index):
             stars.append(target)
     return declared, named, stars
-
-
-def _python_follow(
-    module_of: Callable, current: str, name: str, seen: set, depth: int = 0
-) -> str | None:
-    # "seen" só evita ciclo e largura; a profundidade é contada à parte
-    if current in seen or depth > import_graph.MAX_FORWARD_DEPTH:
-        return None
-    if len(seen) >= import_graph.MAX_BARREL or (module := module_of(current)) is None:
-        return None
-    seen.add(current)
-    declared, named, stars = module
-    if name in declared:
-        return current
-    if name in named:
-        target, original = named[name]
-        found = _python_follow(module_of, target, original, seen, depth + 1)
-        return found or target
-    for target in stars[: import_graph.MAX_BARREL]:
-        if found := _python_follow(module_of, target, name, seen, depth + 1):
-            return found
-    return None
 
 
 def python_imported_names(text: str) -> dict[str, tuple[str, str | None]]:
@@ -296,9 +281,10 @@ def javascript_target(path: str, module: str, index: FileIndex) -> str | None:
 
 def _alias_target(path: str, module: str, index: FileIndex) -> str | None:
     """Apelido do tsconfig ou pacote do próprio monorepo."""
-    for alias in index.aliases:
-        if alias.scope and not path.startswith(f"{alias.scope}/"):
-            continue
+    # só os tsconfig das pastas acima do arquivo, do mais fundo para a raiz
+    folders = [p.as_posix() for p in PurePosixPath(path).parents]
+    nearby = (a for f in folders for a in index.aliases.get("" if f == "." else f, ()))
+    for alias in islice(nearby, js_modules.MAX_ALIASES):
         middle = js_modules.wildcard(module, alias.prefix, alias.suffix, alias.exact)
         if middle is None:
             continue
@@ -314,16 +300,16 @@ def _alias_target(path: str, module: str, index: FileIndex) -> str | None:
     if package is None:
         return None
 
-    folder, entries = package
+    folder, entries, patterns = package
     rest = "/".join(parts[size:])
     candidates = [entries.get(rest)]
     # "exports": {"./*": "./src/*.tsx"}
-    for key, value in entries.items():
-        prefix, star, suffix = key.partition("*")
-        if star and rest:
-            middle = js_modules.wildcard(rest, prefix, suffix, exact=False)
-            if middle is not None:
-                candidates.append(value.replace("*", middle))
+    for prefix, suffix, value in patterns if rest else ():
+        middle = js_modules.wildcard(rest, prefix, suffix, exact=False)
+        if middle is not None:
+            # como o Node: vale só o padrão mais específico
+            candidates.append(value.replace("*", middle))
+            break
     bases = [rest, f"src/{rest}"] if rest else ["index", "src/index"]
     candidates += [js_modules.join(folder, b) for b in bases]
     for candidate in candidates:

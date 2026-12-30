@@ -330,6 +330,34 @@ _PHP_INCLUDES = frozenset(
 _PHP_ROUTE = re.compile(r"^\\?((?:\w+\\)*\w+Controller)(?:@\w+)?$")
 
 
+_PHP_PATH = re.compile(
+    r"^(?:require|include)(?:_once)?\s*\(?\s*([^'\"]*)['\"]([^'\"]*)['\"]"
+)
+_PHP_HERE = re.compile(r"^((?:dirname\()*)(__DIR__|__FILE__)(?:,(\d))?\)*\.$")
+
+
+def _php_include(expression: str) -> tuple[str, str] | None:
+    """(tipo, caminho) de um require, conforme o que vem antes do texto.
+
+    "file": texto solto. "dir": a partir da pasta do arquivo, com certeza.
+    "suffix": começa numa variável ou constante de valor desconhecido.
+    """
+    found = _PHP_PATH.match(expression)
+    if not found:
+        return None
+    before, path = "".join(found[1].split()), found[2]
+    if not before:
+        return "file", path
+
+    here = _PHP_HERE.match(before)
+    if not here or (here[2] == "__FILE__" and not here[1]):
+        return "suffix", path
+    levels = here[1].count("dirname(") + (int(here[3]) - 1 if here[3] else 0)
+    if here[2] == "__FILE__":
+        levels -= 1  # o primeiro dirname só leva à pasta atual
+    return "dir", "../" * levels + path.lstrip("/")
+
+
 def _dotted(name: str) -> str:
     return name.strip().lstrip("\\").replace("\\", ".")
 
@@ -356,12 +384,10 @@ def _php(root: Node, parsed: ParsedFile) -> None:
             found = _PHP_ROUTE.match(_text(node)[:MAX_NAME])
             if found:
                 parsed.qualified.add(("route", _dotted(found[1])))
-        elif kind in _PHP_INCLUDES:
-            # o caminho está logo no começo da expressão
-            for inner, _, _ in islice(_walk(node), 20):
-                if inner.type == "string_content":
-                    parsed.qualified.add(("file", _text(inner)))
-                    break
+        elif kind in _PHP_INCLUDES and (
+            include := _php_include(_text(node)[:MAX_NAME])
+        ):
+            parsed.qualified.add(include)
 
 
 def _php_use(node: Node, parsed: ParsedFile) -> None:

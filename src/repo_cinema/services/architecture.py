@@ -3,11 +3,11 @@
 from collections import Counter
 from pathlib import PurePosixPath
 
-from repo_cinema.domain import facts, file_rules, redaction, report
+from repo_cinema.domain import diagram, facts, file_rules, redaction, report
+from repo_cinema.domain import repository_map as places
 from repo_cinema.domain.analysis import Analysis, Claim, Evidence
-from repo_cinema.infra import output
 from repo_cinema.services import dependencies as dependency_graph
-from repo_cinema.services import mapping
+from repo_cinema.services import mapping, page
 from repo_cinema.services.repository import Project, get_project
 
 MAX_ERRORS = 50
@@ -84,6 +84,13 @@ def analyze_architecture(project_id: str) -> dict:
             truncated.add(key)
 
     result = {
+        # o repositório em uma página, com quem usa quem
+        "file_map": _file_map(project).text(),
+        "file_map_legend": (
+            "Cada linha é um arquivo ou uma pasta. Depois de > vêm os números do que "
+            "ele usa, do mais forte ao mais fraco. * marca os lugares de mais peso. "
+            "HTTP, filas, eventos e configuração não aparecem aqui."
+        ),
         "most_imported_files": [
             {"path": path, "imported_by": count}
             for path, count in imported.most_common(15)
@@ -134,6 +141,7 @@ def validate_analysis(project_id: str, analysis: Analysis) -> dict:
 
     def check(evidence: list[Evidence], where: str) -> None:
         for item in evidence:
+            item.path = mapping.normalize_path(item.path)
             error = evidence_error(project, item)
             if error:
                 errors.append(f"{where}: {error}")
@@ -169,6 +177,7 @@ def validate_analysis(project_id: str, analysis: Analysis) -> dict:
             errors.append(f"folders[{n}]: pasta não existe: {folder.path}")
 
     groups = {
+        "uses": analysis.uses,
         "data": analysis.data,
         "how_to_change": analysis.how_to_change,
         "decisions.reason": [d.reason for d in analysis.decisions],
@@ -179,13 +188,28 @@ def validate_analysis(project_id: str, analysis: Analysis) -> dict:
         for n, claim in enumerate(claims):
             check_claim(claim, f"{where}[{n}]")
 
+    for component in analysis.components:
+        for n, path in enumerate(component.paths):
+            component.paths[n] = wanted = mapping.normalize_path(path)
+            if not any(
+                known == wanted or known.startswith(f"{wanted}/")
+                for known in inventory.files
+            ):
+                errors.append(f"components.{component.id}: não existe no mapa: {path}")
+
     coverage = _coverage(project, analysis)
+    checked = diagram.check(
+        analysis,
+        dependency_graph.graph_of(project),
+        inventory.files,
+        _file_map(project),
+    )
 
     result = {
         "valid": not errors,
         "errors": errors[:MAX_ERRORS],
         "total_errors": len(errors),
-        "warnings": _warnings(coverage),
+        "warnings": [*_warnings(coverage), *checked.warnings],
         "report": None,
         "saved_to": None,
     }
@@ -197,18 +221,42 @@ def validate_analysis(project_id: str, analysis: Analysis) -> dict:
     text = report.render(project.name, analysis, coverage)
     # o documento é texto da LLM: pode ter copiado um segredo do código
     text = "\n".join(redaction.redact(text.split("\n")))
-    # vai também para dentro do player.html
     project.cache["report"] = text
+    project.cache["diagram"] = diagram.describe(analysis, checked.unseen)
+    # os vídeos contavam a análise anterior
+    project.cache["videos"] = {}
     try:
-        path = output.save(project.slug, "relatorio.md", text)
-        result["saved_to"] = str(path)
+        result["saved_to"] = str(page.save(project))
     except OSError:
         # sem arquivo, o texto é o único jeito de o usuário receber o relatório.
         # Gravado, ele não volta: seriam milhares de tokens repetidos a cada envio
         result["report"] = text
-        result["warnings"].append("Não consegui gravar o relatorio.md no disco")
+        result["warnings"].append("Não consegui gravar o player.html no disco")
 
     return result
+
+
+def _file_map(project: Project) -> places.RepositoryMap:
+    cached = project.cache.get("file_map")
+    if cached is None:
+        code = {
+            path: source
+            for path, source in mapping.inventory_of(project).files.items()
+            if source.language in file_rules.CODE_LANGUAGES
+            and source.role != file_rules.Role.TEST
+            and source.lines
+        }
+        cached = places.build(
+            {path: source.lines for path, source in code.items()},
+            dependency_graph.graph_of(project),
+            frozenset(
+                path
+                for path, source in code.items()
+                if source.role == file_rules.Role.ENTRY_POINT
+            ),
+        )
+        project.cache["file_map"] = cached
+    return cached
 
 
 def _coverage(project: Project, analysis: Analysis) -> report.Coverage:

@@ -15,6 +15,8 @@ FACT = {"text": "está no código", "kind": "fact", "evidence": EVIDENCE}
 UNKNOWN = {"text": "não encontrei", "kind": "unknown"}
 ANALYSIS = {
     "summary": "Uma API que grava usuários no banco.",
+    "audience": "Quem mantém o cadastro",
+    "uses": [FACT],
     "folders": [{"path": ".", "purpose": "tudo"}],
     "components": [
         {
@@ -110,9 +112,9 @@ def test_script_needs_a_validated_analysis(project_id):
 
 
 def test_report_is_saved_for_the_user(analyzed, output_folder):
-    text = (output_folder / "dono+projeto" / "relatorio.md").read_text(encoding="utf-8")
+    page = (output_folder / "dono+projeto" / "player.html").read_text(encoding="utf-8")
 
-    assert text.startswith("# projeto")
+    assert player.extract(page)["report"].startswith("# projeto")
 
 
 def test_prepare_gives_instructions_and_material(analyzed):
@@ -140,11 +142,11 @@ def test_valid_script_becomes_a_storyboard_with_real_code(analyzed):
     assert [p.name for p in Path(result["saved_to"]).parent.iterdir()] == [
         "player.html"
     ]
-    scene = board["chapters"][0]["scenes"][0]
+    scene = board["videos"][0]["chapters"][0]["scenes"][0]
     assert scene["code"]["lines"] == ["import os", "print('oi')"]
     assert "Como o projeto funciona" in page
     assert board["report"].startswith("# projeto")
-    assert board["duration"] == result["duration_seconds"] == 25.0
+    assert board["videos"][0]["duration"] == result["duration_seconds"] == 25.0
     assert scene["captions"][0]["start"] == 0.0
     assert scene["captions"][-1]["end"] == scene["duration"]
     assert result["warnings"] == ["Peças que nunca aparecem: DB, MAIL"]
@@ -196,7 +198,8 @@ def test_broken_scripts_are_rejected(
 
     assert not result["valid"]
     assert any(message in error for error in result["errors"]), result["errors"]
-    assert not (output_folder / "dono+projeto" / "player.html").exists()
+    page = (output_folder / "dono+projeto" / "player.html").read_text(encoding="utf-8")
+    assert player.extract(page)["videos"] == []
 
 
 @pytest.mark.parametrize(("chapters", "warned"), [(2, True), (3, False)])
@@ -351,7 +354,7 @@ def test_secrets_in_code_never_reach_the_video(monkeypatch):
             for step in data["flows"][0]["steps"]
         ]
         data["data"] = [{**FACT, "evidence": [{**EVIDENCE[0], "end_line": 1}]}]
-        data["how_to_change"] = data["data"]
+        data["how_to_change"] = data["uses"] = data["data"]
         for failure in data["failures"]:
             failure["effect"] = data["data"][0]
         analysis = Analysis.model_validate(data)

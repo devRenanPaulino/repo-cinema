@@ -34,7 +34,17 @@ class Component(_Model):
     id: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
     name: str = Field(min_length=1, max_length=40)
     kind: Literal["person", "screen", "service", "database", "queue", "job", "external"]
+    group: str = Field(
+        default="",
+        max_length=30,
+        description="Parte do produto a que pertence. Vazio para pessoa e externo",
+    )
     responsibility: str = Field(min_length=3, max_length=200)
+    paths: list[str] = Field(
+        default_factory=list,
+        max_length=12,
+        description="Arquivos ou pastas do file_map que a peça representa",
+    )
     evidence: list[Evidence] = Field(min_length=1, max_length=8)
 
 
@@ -84,10 +94,18 @@ class Operations(_Model):
 
 
 class Analysis(_Model):
-    summary: str = Field(min_length=20, max_length=600)
+    summary: str = Field(
+        min_length=20, max_length=600, description="O que é e o que resolve"
+    )
+    audience: str = Field(
+        min_length=3, max_length=200, description="Para quem é, em palavras simples"
+    )
+    uses: list[Claim] = Field(
+        min_length=1, max_length=5, description="O que as pessoas fazem com ele"
+    )
     folders: list[Folder] = Field(min_length=1, max_length=30)
-    components: list[Component] = Field(min_length=2, max_length=20)
-    connections: list[Connection] = Field(min_length=1, max_length=40)
+    components: list[Component] = Field(min_length=2, max_length=30)
+    connections: list[Connection] = Field(min_length=1, max_length=50)
     flows: list[Flow] = Field(min_length=1, max_length=5)
     data: list[Claim] = Field(min_length=1, max_length=20)
     decisions: list[Decision] = Field(min_length=2, max_length=10)

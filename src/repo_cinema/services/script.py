@@ -3,12 +3,11 @@
 import re
 
 from repo_cinema import prompts
-from repo_cinema.domain import player, redaction, storyboard
+from repo_cinema.domain import redaction, storyboard
 from repo_cinema.domain import script as contract
 from repo_cinema.domain.analysis import Analysis, Evidence
 from repo_cinema.domain.script import Script
-from repo_cinema.infra import output
-from repo_cinema.services import architecture, mapping
+from repo_cinema.services import architecture, mapping, page
 from repo_cinema.services.repository import Project, get_project
 
 # acima disto o vídeo começa a cansar
@@ -90,14 +89,11 @@ def validate_script(project_id: str, script: Script) -> dict:
         return result
 
     board = storyboard.build(project.name, analysis, script, code)
-    board["report"] = project.cache.get("report", "")
     result["warnings"] = _warnings(analysis, script, board["duration"])
     result["duration_seconds"] = board["duration"]
     result["scenes"] = sum(len(c.scenes) for c in script.chapters)
-    path = output.save(project.slug, "player.html", player.render(board))
-    result["saved_to"] = str(path)
-    # o relatório já está dentro da página: sobra um arquivo só para o usuário
-    output.remove(project.slug, "relatorio.md", "storyboard.json")
+    project.cache["videos"] = {"short": {**board, "mode": "short"}}
+    result["saved_to"] = str(page.save(project))
     return result
 
 

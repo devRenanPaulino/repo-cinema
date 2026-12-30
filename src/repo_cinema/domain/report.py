@@ -50,6 +50,16 @@ def render(name: str, analysis: Analysis, coverage: Coverage) -> str:
         "",
         analysis.summary,
         "",
+        f"**Para quem é:** {analysis.audience}",
+        "",
+        "**O que se faz com ele:**",
+        "",
+        *(
+            f"- {' '.join(c.text.split())} *({_LABELS[c.kind]})* "
+            f"{_marks(refs(c.evidence))}".rstrip()
+            for c in analysis.uses
+        ),
+        "",
         (
             "> **Certeza:** *fato* está no código, *dedução* é uma conclusão e "
             "*não encontrado* não aparece nos arquivos lidos. Os números na coluna "

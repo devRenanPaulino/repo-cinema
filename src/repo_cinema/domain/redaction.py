@@ -40,8 +40,13 @@ _ASSIGNED = re.compile(
 )
 # o nome diz que o valor é outra coisa: um endereço, um campo, um limite, um aviso
 _NOT_SECRET = re.compile(
-    r"(?i)(?:url|uri|field|name|header|path|file|endpoint"
+    r"(?i)(?:expiry|hasher|tokenizer|url|uri|field|name|header|path|file|endpoint"
     r"|error|message|type)$"
+)
+# num pedido de exemplo, o valor pode ser o tipo do campo ou o que há com ele
+_DESCRIBED = re.compile(
+    r"(?i)(?:string|boolean|number|required|optional|opcional|obrigat[óo]ri[ao]"
+    r"|inv[áa]lid[ao]|incorret[ao]|expirad[ao])[,;.]?"
 )
 # o nome indica um limite ou uma lista: número e versão ficam; texto ainda é segredo
 _NUMBER = re.compile(r"[\^~<>=v ]{0,3}[\d.*x]+[,;]*")
@@ -55,6 +60,10 @@ _UNQUOTED = re.compile(
     rf"(?i)^(\s*(?:-\s+|export\s+|ENV\s+|ARG\s+)?[\w.-]{{0,80}}{_NAMES}[\w.-]{{0,80}})(\s{{0,20}}[=:]\s{{0,20}})"
     # "#" colado faz parte da senha: comentário só vem depois de um espaço
     r"([^\s\"'`${<\[]\S{5,})"
+)
+# num comando de terminal, o nome pode vir em qualquer argumento
+_ARGUMENT = re.compile(
+    rf"(?i)(?<=[\s=&?\"\'])([\w.-]{{0,80}}{_NAMES}[\w.-]{{0,80}})(=)(?!id=)([^\s\"'`${{<\[]\S{{5,}})"
 )
 # logo depois de uma aspa é começo de uma string de conexão, mesmo partida em linhas
 _CONNECTION_START = re.compile(
@@ -147,6 +156,7 @@ def _redact_line(line: str, config: bool) -> str:
     line = _mask_assignments(line)
     if config:
         line = _UNQUOTED.sub(_mask_unquoted, line)
+        line = _ARGUMENT.sub(_mask_unquoted, line)
         line = _ENV_SPACE.sub(rf"\g<1>{MASK}\g<3>", line)
     line = _CONNECTION_START.sub(rf"\g<1>{MASK}", line)
     if _CONNECTION_LINE.search(line):
@@ -226,6 +236,6 @@ def _mask_unquoted(found: re.Match) -> str:
 
 
 def _is_not_secret(name: str, value: str) -> bool:
-    if _NOT_SECRET.search(name):
+    if _NOT_SECRET.search(name) or _DESCRIBED.fullmatch(value):
         return True
     return bool(_LIMIT.search(name) and _NUMBER.fullmatch(value))

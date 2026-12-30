@@ -7,23 +7,41 @@ from importlib import resources
 from repo_cinema.domain import redaction
 
 _PLACEHOLDER = "__STORYBOARD__"
+_PARTS = {"__DIAGRAM_CSS__": "diagram.css", "__DIAGRAM_JS__": "diagram.js"}
 
 
 def render(board: dict) -> str:
-    template = resources.files(__package__).joinpath("player.html")
+    folder = resources.files(__package__)
+    page = folder.joinpath("player.html").read_text(encoding="utf-8")
+    for mark, name in _PARTS.items():
+        page = page.replace(mark, folder.joinpath(name).read_text(encoding="utf-8"), 1)
     # o roteiro traz texto do repositório analisado: "<" escapado não fecha o <script>
     # tudo que entra na página passa pela máscara, venha do código ou da LLM
-    data = json.dumps(_redacted(board), ensure_ascii=False).replace("<", "\\u003c")
-    return template.read_text(encoding="utf-8").replace(_PLACEHOLDER, data, 1)
+    # menos as imagens: são bytes do repositório, e mascarar um pedaço as estragaria
+    pictures = board.get("pictures", {})
+    safe = _redacted({k: v for k, v in board.items() if k != "pictures"})
+    if pictures:
+        safe["pictures"] = {
+            key: {"src": item["src"], "alt": _redacted(item["alt"])}
+            for key, item in pictures.items()
+        }
+    data = json.dumps(safe, ensure_ascii=False).replace("<", "\\u003c")
+    return page.replace(_PLACEHOLDER, data, 1)
 
 
-def _redacted(value):
+def _redacted(value, path=""):
     if isinstance(value, str):
-        return "\n".join(redaction.redact(value.split("\n")))
+        return "\n".join(redaction.redact(value.split("\n"), path))
     if isinstance(value, list):
-        return [_redacted(item) for item in value]
+        if all(isinstance(item, str) for item in value):
+            # juntas: uma chave privada pode estar partida em várias linhas
+            value = redaction.redact(value, path)
+        return [_redacted(item, path) for item in value]
     if isinstance(value, dict):
-        return {key: _redacted(item) for key, item in value.items()}
+        # num terminal ou pedido, o valor vem sem aspas: vale a regra de configuração
+        if value.get("type") in ("terminal", "request"):
+            path = "painel.sh"
+        return {key: _redacted(item, path) for key, item in value.items()}
     return value
 
 

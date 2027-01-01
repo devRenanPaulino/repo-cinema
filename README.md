@@ -12,9 +12,9 @@ Você informa a URL de um repositório e recebe um `player.html`, um arquivo só
 
 | Aba | O que traz |
 |---|---|
-| Vídeo | Primeiro o que é o projeto e para quem serve, depois como ele funciona por dentro |
+| Vídeo | Primeiro o produto em uso e para quem serve, depois como ele funciona por dentro |
 | Diagrama | Todas as peças do sistema, em grupos, e quem fala com quem; e uma visão geral, com quem usa e os serviços de fora |
-| Relatório | A análise completa, com a prova de cada afirmação |
+| Relatório | O projeto em 1 minuto, por onde começar (o que instalar, o que cada comando faz), receitas "Quero mudar..." da mais fácil à mais difícil, com o código antes e depois, e, no fim, a análise completa, com a prova de cada afirmação |
 
 O vídeo tem dois modos, que podem ficar no mesmo arquivo:
 
@@ -23,7 +23,7 @@ O vídeo tem dois modos, que podem ficar no mesmo arquivo:
 | Curto (padrão) | de 80 a 95 segundos | Quem quer saber se o projeto serve para si | projeto, partes, um fluxo, uma decisão |
 | Completo | essencial em até 4 minutos; com os opcionais, até 6 (8 com três fluxos que façam falta) | Quem vai trabalhar no projeto | projeto, partes, até três fluxos, dados, como mudar; no fim, opcionais, riscos e publicação |
 
-As cenas mostram o que ajuda a entender aquele ponto: peças do diagrama, código real com arquivo e linha, terminal, pedido e resposta HTTP, tabela, árvore de pastas, um número ou uma tela que o README mostra. Se o README não tiver imagem aproveitável, o vídeo segue sem ela.
+As cenas mostram o que ajuda a entender aquele ponto: uma ilustração da tela do produto em uso, peças do diagrama, etapas numeradas, um termo explicado, código real com arquivo, linha e o que cada uma faz, uma mudança de exemplo (como é e como fica), terminal, pedido e resposta HTTP, tabela, árvore de pastas, um número ou uma tela que o README mostra. Se o README não tiver imagem aproveitável, o vídeo segue sem ela.
 
 ## Princípios
 
@@ -82,6 +82,7 @@ server.py  ->  tools  ->  services  ->  domain e infra
 | `domain/js_modules.py` | Apelidos do tsconfig e pacotes de monorepo | pronto |
 | `infra/import_parser.py` | Lê declarações e usos com o Tree-sitter | pronto |
 | `domain/analysis.py` | O que a análise precisa responder | pronto |
+| `domain/terms.py` | Explica as palavras comuns da programação que a página usa | pronto |
 | `domain/report.py` | Gera o relatório com o diagrama | pronto |
 | `tools/symbols.py` | Tools `list_symbols` e `list_routes` | pronto |
 | `services/symbols.py` | Símbolos de um arquivo e rotas do projeto | pronto |
@@ -118,7 +119,8 @@ Os testes ficam em `tests/`, separados por camada. Para medir a leitura de depen
 - O tamanho do repositório ainda não é limitado. Há apenas o clone raso e o tempo limite de 120 segundos.
 - Símbolos e rotas só em Python, JavaScript, TypeScript, Java e C#. O prefixo da rota é somado quando está no mesmo arquivo, ou em um `include_router` do Python. Se for uma constante, a rota sai marcada com `incomplete_prefix`. Caminho escrito em constante fica vazio ou a rota não aparece.
 - As dependências entre arquivos são calculadas em Python, JavaScript, TypeScript, Java, Kotlin, C#, Go, PHP, Rust, Ruby, Dart e Swift. São lidas do código sem compilar, então são aproximadas: não enxergam injeção por configuração, reflexão, nomes montados em tempo de execução nem, na maioria dos casos, o tipo de um valor. Rust e Dart são as mais incompletas. Os números estão em `tests/golden/README.md`. Os demais fatos vêm de padrões de texto.
-- O validador confere se a prova existe e foi lida, não se ela sustenta a frase.
+- O validador confere se a prova existe e foi lida, não se ela sustenta a frase. Ele também avisa quando dois trechos citam a mesma linha com medidas diferentes.
+- A tela do produto no vídeo é uma ilustração escrita pela LLM, não uma captura.
 - A importância dos arquivos é estimada só pelo nome e pela pasta.
 - O filtro de segredos olha o nome do arquivo. Uma senha escrita dentro do código ainda chega à LLM.
 - O mapa vai até 20 mil arquivos, e arquivos acima de 2 MB são listados, mas não lidos.
@@ -158,7 +160,7 @@ O último comando inicia o servidor MCP e fica esperando uma ferramenta se conec
 
 Tools disponíveis: `open_repository` (recebe a URL e devolve `project_id`), `map_repository` (lista os arquivos por importância), `read_file` (devolve um arquivo com linhas numeradas), `list_symbols` (classes e funções de um arquivo), `list_routes` (rotas HTTP do projeto), `analyze_architecture` (fatos do repositório), `validate_analysis` (confere a análise, monta o diagrama e o relatório e grava a página), `prepare_script` (instruções e material do roteiro, no modo `short` ou `full`), `view_picture` (mostra uma imagem do README), `validate_script` (confere o roteiro e grava o vídeo na página) e `close_repository` (apaga a pasta temporária).
 
-O relatório segue sempre o mesmo modelo, montado pelo servidor: visão geral com diagrama, como as peças conversam, fluxos, dados, decisões, riscos, operação, por onde mudar, pastas, o que ficou de fora (com a cobertura da leitura) e a lista de onde conferir cada afirmação.
+O relatório segue sempre o mesmo modelo, montado pelo servidor: em 1 minuto, comece por aqui, quero mudar (uma receita por mudança, em ordem de dificuldade, com o código como é e como fica, e os valores iniciais do produto), como funciona (diagrama e fluxos), dados, decisões e riscos, tabelas para consulta (com o glossário e a cobertura da leitura) e a lista de onde conferir cada afirmação.
 
 O resultado é um arquivo só, `repo-cinema-output/<dono>+<nome>/player.html`, na sua pasta de usuário, que continua lá depois que o clone é apagado. O diagrama e o relatório entram assim que a análise é aprovada, e o vídeo, quando o roteiro termina. A variável `REPO_CINEMA_OUTPUT` muda o local. Rodar de novo substitui o arquivo.
 

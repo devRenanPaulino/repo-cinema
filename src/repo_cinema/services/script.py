@@ -3,8 +3,9 @@
 import math
 import re
 import unicodedata
+from collections.abc import Callable
 from fnmatch import fnmatchcase
-from itertools import pairwise
+from itertools import combinations, groupby, pairwise
 
 from repo_cinema import prompts
 from repo_cinema.domain import redaction, storyboard
@@ -35,7 +36,26 @@ _MATERIAL = {
     "failures": True,
     "how_to_change": True,
     "operations": True,
+    "glossary": True,
+    "start_here": True,
+    "recipes": True,
+    "defaults": True,
 }
+# o que costuma vir logo depois, ou logo antes, de um nome que está sendo explicado
+_EXPLAINS_AFTER = re.compile(
+    r"s?[\"'”]?\s*(?:[,:(–—]\s*(?:que|quem|um|uma|uns|umas|o|a|os|as|onde|isto|ou)\b"
+    r"|(?:eh|sao)\s+(?:um|uma|uns|umas|o|a|os|as|quem|onde|como)\b"
+    r"|(?:significa|quer dizer|serve para)\b)"
+)
+_EXPLAINS_BEFORE = re.compile(
+    r"(?:(?:chamad[oa]s?|se chama|nome (?:disso )?eh)"
+    # "um banco na nuvem, o Firestore"
+    r"|\buma?\s[^.,:;]{3,60}, (?:o|a)"
+    # "quem guarda o desenho na nuvem é o Firestore"
+    r"|\b(?:quem|o que)\s[^.:;]{10,80} eh (?:o|a)"
+    # "para guardar o desenho na nuvem, o projeto usa o Firestore"
+    r"|\bpara \w+r\s[^.:;]{3,60}, [^.,:;]{0,30}\busam? (?:o|a))\s*[\"'“]?$"
+)
 
 
 def prepare_script(project_id: str, mode: contract.Mode = "short") -> dict:
@@ -60,6 +80,7 @@ def validate_script(project_id: str, script: Script) -> dict:
     analysis = _analysis_of(project)
     errors: list[str] = []
     code: dict[tuple[int, int], dict] = {}
+    diffs: dict[tuple[int, int], dict] = {}
 
     _check_topics(script, errors)
 
@@ -131,7 +152,8 @@ def validate_script(project_id: str, script: Script) -> dict:
                         "que mudou no exemplo"
                     )
                 used_images.add(scene.panel.id)
-            if scene.code and chapter.topic == "project":
+            is_diff = isinstance(scene.panel, contract.Diff)
+            if (scene.code or is_diff) and chapter.topic == "project":
                 errors.append(
                     f"{where}: o capítulo project apresenta o projeto, sem código"
                 )
@@ -141,6 +163,12 @@ def validate_script(project_id: str, script: Script) -> dict:
                     errors.append(f"{where}: {error}")
                 else:
                     code[c, s] = cut
+            if is_diff:
+                change, error = _diff(project, scene.panel)
+                if error:
+                    errors.append(f"{where}: {error}")
+                else:
+                    diffs[c, s] = change
 
     result = {
         "valid": not errors,
@@ -151,7 +179,7 @@ def validate_script(project_id: str, script: Script) -> dict:
     if errors:
         return result
 
-    video = storyboard.build(script, code)
+    video = storyboard.build(script, code, diffs)
     result["warnings"] = _warnings(project, analysis, script, video["duration"])
     result["duration_seconds"] = video["duration"]
     result["scenes"] = sum(len(c.scenes) for c in script.chapters)
@@ -272,7 +300,38 @@ def _panel_errors(
             for n, row in enumerate(panel.rows, 1)
             if len(row) != size
         ]
+
+    if isinstance(panel, contract.Mock):
+        return _mock_errors(panel)
     return []
+
+
+def _mock_blocks(mock: contract.Mock) -> list[tuple[str, contract.MockBlock]]:
+    return [
+        (f"screens[{n}].blocks[{m}]", block)
+        for n, screen in enumerate(mock.screens)
+        for m, block in enumerate(screen.blocks)
+    ]
+
+
+def _mock_errors(mock: contract.Mock) -> list[str]:
+    errors = []
+    for where, b in _mock_blocks(mock):
+        if b.x + b.w > contract.MOCK_COLUMNS or b.y + b.h > contract.MOCK_ROWS:
+            errors.append(
+                f"{where} sai da tela: x + w vai até {contract.MOCK_COLUMNS} e y + h, "
+                f"até {contract.MOCK_ROWS}"
+            )
+        if b.until and b.until <= b.step:
+            errors.append(f"{where}: until precisa ser maior que step")
+    marks = mock.marks()
+    idle = set(range(1, max(marks, default=0))) - marks
+    if idle:
+        errors.append(
+            "no mock, nada entra nem sai nas marcas "
+            f"{', '.join(map(str, sorted(idle)))}. Numere step e until sem pular"
+        )
+    return errors
 
 
 def _cut(project: Project, cut: contract.CodeCut) -> tuple[dict | None, str | None]:
@@ -286,8 +345,13 @@ def _cut(project: Project, cut: contract.CodeCut) -> tuple[dict | None, str | No
             f"{', '.join(map(str, outside))}"
         )
 
-    evidence = Evidence(**cut.model_dump(exclude={"focus"}))
-    error = architecture.evidence_error(project, evidence)
+    if cut.notes and len(cut.notes) != len(cut.focus):
+        return None, (
+            f"notes tem {len(cut.notes)} itens e focus, {len(cut.focus)}: escreva uma "
+            "nota por linha de focus"
+        )
+
+    error = _unproved(project, cut)
     if error:
         return None, error
 
@@ -319,6 +383,43 @@ def _cut(project: Project, cut: contract.CodeCut) -> tuple[dict | None, str | No
         "start_line": cut.start_line,
         "lines": shown,
         "focus": cut.focus,
+        "notes": cut.notes,
+    }, None
+
+
+def _unproved(project: Project, cut: contract.CodeCut | contract.Diff) -> str | None:
+    evidence = Evidence(path=cut.path, start_line=cut.start_line, end_line=cut.end_line)
+    return architecture.evidence_error(project, evidence)
+
+
+def _diff(project: Project, diff: contract.Diff) -> tuple[dict | None, str | None]:
+    """A mudança de exemplo, com as linhas atuais copiadas do arquivo."""
+    if diff.end_line - diff.start_line >= contract.MAX_DIFF_LINES:
+        return None, f"o diff passa de {contract.MAX_DIFF_LINES} linhas"
+    if error := _unproved(project, diff):
+        return None, error
+
+    path, text = mapping.load_text(project.project_id, diff.path)
+    source = mapping.split_lines(text)
+    first, last = diff.start_line - 1, diff.end_line
+    if any(
+        len(line.expandtabs(4)) > contract.MAX_DIFF_LETTERS
+        for line in source[first:last]
+    ):
+        return None, (
+            f"o diff de {path} tem linha com mais de {contract.MAX_DIFF_LETTERS} "
+            "letras, que não cabe na tela. Tire essa linha do trecho"
+        )
+    # comparado já mascarado: é o que a tela mostra
+    before = redaction.redact(source, path)[first:last]
+    after = redaction.redact(diff.after, path)
+    if after == before:
+        return None, f"after repete o que {path} já tem: escreva como a linha fica"
+    return {
+        **diff.model_dump(),
+        "path": path,
+        "before": before,
+        "after": after,
     }, None
 
 
@@ -357,6 +458,16 @@ def _warnings(
     warnings += _unknown_routes(project, script)
     warnings += _still_scenes(script)
     warnings += _label_scenes(script)
+    warnings += _change_scenes(script)
+    warnings += _product_scenes(script)
+    warnings += _overlapping_blocks(script)
+    warnings += _step_scenes(script)
+    warnings += storyboard.hurried_terminals(script)
+    warnings += _missing_recaps(script)
+    warnings += _crowded_scenes(analysis, script)
+    warnings += _mixed_badges(project, script)
+    warnings += _repeated_screens(script)
+    warnings += _unexplained_terms(analysis, script)
     warnings += _table_scenes(script)
     warnings += _unused_pictures(project, script)
 
@@ -387,6 +498,12 @@ def _warnings(
             f"{contract.MAX_LINKS_PER_ARROW} ligações"
         )
 
+    if script.mode == "short" and len(shown) > contract.MAX_SHORT_PIECES:
+        warnings.append(
+            f"O curto mostra {len(shown)} peças; fique com 3 a "
+            f"{contract.MAX_SHORT_PIECES}, as que a ideia do vídeo precisa"
+        )
+
     unused = [c.name for c in analysis.components if c.id not in shown]
     # no curto, e em análises grandes, deixar peças de fora é o certo
     if unused and script.mode == "full" and len(ids := analysis.components) <= 12:
@@ -401,10 +518,8 @@ def _warnings(
 
 def _label_scenes(script: Script) -> list[str]:
     bare = [
-        f"chapters[{c}].scenes[{s}]"
-        for c, chapter in enumerate(script.chapters)
-        if chapter.topic != "project"
-        for s, scene in enumerate(chapter.scenes)
+        where
+        for where, scene in _scenes(script)
         if scene.bullets
         and not (scene.highlight or scene.arrows or scene.code or scene.panel)
     ]
@@ -413,17 +528,281 @@ def _label_scenes(script: Script) -> list[str]:
     return [
         (
             f"Só palavras na tela: {', '.join(bare)}. Mostre o que a fala descreve "
-            "com arrows, table, tree, terminal ou code"
+            "com mock, steps, picture, terminal ou arrows"
         )
     ]
 
 
-def _table_scenes(script: Script) -> list[str]:
-    scenes = [
+def _change_scenes(script: Script) -> list[str]:
+    """Quem assiste precisa ver a edição, e entender a linha de código acesa."""
+    warnings = []
+    if script.mode == "full" and not any(
+        isinstance(scene.panel, contract.Diff)
+        for chapter in script.chapters
+        if chapter.topic == "change"
+        for scene in chapter.scenes
+    ):
+        warnings.append(
+            "O capítulo change não mostra a edição. Inclua uma cena com panel diff: "
+            "como a linha é e como fica"
+        )
+    codes = [scene.code for _, scene in _scenes(script) if scene.code]
+    if script.mode == "short" and sum(len(code.focus) for code in codes) > 1:
+        warnings.append(
+            "O curto destaca mais de uma linha de código. Fique com a que prova a "
+            "ideia do vídeo, ou com nenhuma"
+        )
+    bare = [
+        where for where, scene in _scenes(script) if scene.code and not scene.code.notes
+    ]
+    if bare:
+        warnings.append(
+            f"Código sem notes: {', '.join(bare)}. Diga em português o que cada linha "
+            "de focus faz"
+        )
+    return warnings
+
+
+def _product_scenes(script: Script) -> list[str]:
+    """O produto em uso abre a história, volta no fim e aparece no meio."""
+    core = [c for c in script.chapters if c.topic not in contract.OPTIONAL_TOPICS]
+
+    def shows(chapter: contract.Chapter, *kinds: type) -> int:
+        return sum(isinstance(scene.panel, kinds) for scene in chapter.scenes)
+
+    missing = []
+    total = sum(shows(chapter, contract.Mock) for chapter in script.chapters)
+    wanted = contract.FORMATS[script.mode].min_mocks
+    if total < wanted:
+        missing.append(f"há {total} cenas com panel mock e o mínimo é {wanted}")
+    if not shows(core[0], contract.Mock, contract.Picture):
+        missing.append("project não mostra o produto")
+    if not shows(core[-1], contract.Mock):
+        missing.append(f"{core[-1].topic} não termina com o resultado na tela")
+    if not missing:
+        return []
+    return [
+        (
+            f"O produto em uso aparece pouco: {'; '.join(missing)}. Mostre em mock a "
+            "ação do exemplo e o que muda na tela. Se ele não tem tela, use terminal "
+            "ou code e ignore este aviso"
+        )
+    ]
+
+
+def _overlapping_blocks(script: Script) -> list[str]:
+    """Um bloco pode ficar dentro de outro; cobrir só um pedaço costuma ser engano."""
+
+    def cells(b: contract.MockBlock) -> set[tuple[int, int]]:
+        return {(x, y) for x in range(b.x, b.x + b.w) for y in range(b.y, b.y + b.h)}
+
+    def together(a: contract.MockBlock, b: contract.MockBlock) -> bool:
+        return max(a.step, b.step) < min(a.until or math.inf, b.until or math.inf)
+
+    found = []
+    for where, scene in _scenes(script):
+        if not isinstance(scene.panel, contract.Mock):
+            continue
+        for n, screen in enumerate(scene.panel.screens):
+            for (i, a), (j, b) in combinations(enumerate(screen.blocks), 2):
+                # o cursor passa por cima de tudo
+                if "cursor" in (a.shape, b.shape) or not together(a, b):
+                    continue
+                ours, theirs = cells(a), cells(b)
+                inside = ours < theirs or theirs < ours
+                unreadable = ours == theirs and a.text and b.text
+                if ours & theirs and not inside and (ours != theirs or unreadable):
+                    found.append(f"{where}.screens[{n}] (blocks {i} e {j})")
+    if not found:
+        return []
+    return [
+        (
+            f"Blocos do mock que se cobrem: {', '.join(found[:10])}. Separe, ponha um "
+            "inteiro dentro do outro ou use until para o primeiro sair"
+        )
+    ]
+
+
+def _step_scenes(script: Script) -> list[str]:
+    used = [w for w, s in _scenes(script) if isinstance(s.panel, contract.Steps)]
+    allowed = contract.FORMATS[script.mode].max_steps
+    if len(used) <= allowed:
+        return []
+    return [
+        (
+            f"Cartões steps demais: {len(used)} cenas ({', '.join(used)}); fique com "
+            f"até {allowed}. Mostre a ação em mock ou o caminho em arrows"
+        )
+    ]
+
+
+def _missing_recaps(script: Script) -> list[str]:
+    # o do último capítulo não teria onde aparecer
+    bare = [f"chapters[{n}]" for n, c in enumerate(script.chapters[:-1]) if not c.recap]
+    if not bare:
+        return []
+    return [
+        f"Capítulos sem recap: {', '.join(bare)}. Diga em uma frase curta o que ficou"
+    ]
+
+
+def _crowded_scenes(analysis: Analysis, script: Script) -> list[str]:
+    seen: set[str] = set()
+    crowded = []
+    names = {c.id: c.name for c in analysis.components}
+    for where, scene in _scenes(script):
+        new = _shown_in(scene) - seen
+        seen |= new
+        if len(new) > contract.MAX_NEW_PIECES:
+            crowded.append(f"{where} ({', '.join(sorted(names[i] for i in new))})")
+    if not crowded:
+        return []
+    return [
+        (
+            f"Mais de {contract.MAX_NEW_PIECES} peças novas na mesma cena: "
+            f"{'; '.join(crowded)}. Divida a cena ou junte ligações em uma seta"
+        )
+    ]
+
+
+def _mixed_badges(project: Project, script: Script) -> list[str]:
+    """O mesmo código com selos de peça diferentes parece ser duas coisas."""
+    other = "full" if script.mode == "short" else "short"
+    shown = [
+        (code["path"], code["start_line"], len(code["lines"]), scene["highlight"])
+        for chapter in project.cache.get("videos", {})
+        .get(other, {})
+        .get("chapters", ())
+        for scene in chapter["scenes"]
+        if (code := scene["code"])
+    ]
+    shown += [
+        (
+            mapping.normalize_path(cut.path),
+            cut.start_line,
+            cut.end_line - cut.start_line + 1,
+            scene.highlight,
+        )
+        for _, scene in _scenes(script)
+        if (cut := _source_of(scene))
+    ]
+    mixed = {
+        f"{path}:{max(start, begin)} ({' e '.join(sorted({*ours, *theirs}))})"
+        for (path, start, size, ours), (name, begin, length, theirs) in combinations(
+            shown, 2
+        )
+        if path == name
+        and max(start, begin) < min(start + size, begin + length)
+        and ours
+        and theirs
+        and set(ours) != set(theirs)
+    }
+    if not mixed:
+        return []
+    return [
+        (
+            f"O mesmo código com highlight diferente: {', '.join(sorted(mixed))}. Use "
+            "sempre a peça dona do arquivo, no curto e no completo"
+        )
+    ]
+
+
+def _source_of(scene: contract.Scene) -> contract.CodeCut | contract.Diff | None:
+    if isinstance(scene.panel, contract.Diff):
+        return scene.panel
+    return scene.code
+
+
+def _scenes(script: Script) -> list[tuple[str, contract.Scene]]:
+    return [
         (f"chapters[{c}].scenes[{s}]", scene)
         for c, chapter in enumerate(script.chapters)
         for s, scene in enumerate(chapter.scenes)
     ]
+
+
+def _screen_type(scene: contract.Scene) -> str:
+    if scene.code:
+        return "code"
+    if scene.panel:
+        return scene.panel.type
+    return "arrows" if scene.arrows or scene.highlight else "bullets"
+
+
+def _repeated_screens(script: Script) -> list[str]:
+    runs = []
+    for kind, group in groupby(_scenes(script), lambda item: _screen_type(item[1])):
+        same = [where for where, _ in group]
+        if len(same) > contract.MAX_SAME_SCREEN:
+            runs.append(f"{kind} em {len(same)} cenas, de {same[0]} a {same[-1]}")
+    if not runs:
+        return []
+    return [
+        (
+            f"O mesmo tipo de tela se repete em seguida: {'; '.join(runs)}. Troque a "
+            "do meio por outra que prove a fala: mock, request, terminal, code, tree, "
+            "table, steps ou term"
+        )
+    ]
+
+
+def _unexplained_terms(analysis: Analysis, script: Script) -> list[str]:
+    """Nomes do glossário que a fala usa sem dizer, na primeira vez, o que são."""
+    scenes = []
+    for where, scene in _scenes(script):
+        spoken = storyboard.split_marks(scene.narration)[0]
+        # sem acento, "X é o..." explicaria tanto quanto "X e o..."
+        scenes.append((where, scene, _folded(spoken.replace(" é ", " eh "))))
+    debuts: dict[str, list[str]] = {}
+    unexplained = []
+    for item in analysis.glossary:
+        # "AES-GCM (cifra)": o que vem entre parênteses não é falado
+        name = re.sub(r"\s*\(.*?\)", "", item.term).strip() or item.term
+        said = re.compile(rf"(?<![a-z0-9]){re.escape(_folded(name))}(?=s?(?![a-z0-9]))")
+        for where, scene, spoken in scenes:
+            # o painel que explica vale para esta cena e as próximas
+            if isinstance(scene.panel, contract.Term) and said.search(
+                _folded(scene.panel.name)
+            ):
+                debuts.setdefault(where, []).append(name)
+                break
+            if found := said.search(spoken):
+                debuts.setdefault(where, []).append(name)
+                if not (
+                    _EXPLAINS_AFTER.match(spoken, found.end())
+                    or _EXPLAINS_BEFORE.search(spoken[: found.start()])
+                ):
+                    unexplained.append(f"{name} ({where})")
+                break
+
+    warnings = []
+    if unexplained:
+        warnings.append(
+            f"Termos falados antes de serem explicados: {', '.join(unexplained)}. "
+            'Explique na mesma frase ("X, que..."), mostre um panel term ou use uma '
+            "palavra comum"
+        )
+    crowded = [
+        f"{where} ({', '.join(names)})"
+        for where, names in debuts.items()
+        if len(names) > 1
+    ]
+    if crowded:
+        warnings.append(
+            f"Mais de um termo novo na mesma cena: {'; '.join(crowded)}. Apresente um "
+            "por vez"
+        )
+    return warnings
+
+
+def _folded(text: str) -> str:
+    """Minúsculas e sem acento, com a pontuação no lugar."""
+    letters = unicodedata.normalize("NFD", text.lower())
+    return " ".join(re.sub(r"[\u0300-\u036f]", "", letters).split())
+
+
+def _table_scenes(script: Script) -> list[str]:
+    scenes = _scenes(script)
     tables = [w for w, scene in scenes if isinstance(scene.panel, contract.Table)]
     allowed = contract.max_tables(len(scenes))
     if len(tables) <= allowed:
@@ -459,24 +838,36 @@ def _core_warnings(script: Script) -> list[str]:
     """Sem os capítulos opcionais, o completo cabe em poucos minutos."""
     if script.mode != "full":
         return []
-    seconds = sum(
-        storyboard.seconds_of(len(storyboard.split_marks(scene.narration)[0].split()))
-        for chapter in script.chapters
-        if chapter.topic not in contract.OPTIONAL_TOPICS
-        for scene in chapter.scenes
-    )
+    seconds = _seconds_in(script, lambda topic: topic not in contract.OPTIONAL_TOPICS)
+    before = _seconds_in(script, lambda topic: topic in ("project", "overview"))
+    warnings = []
+    if before > contract.MAX_SECONDS_BEFORE_FLOW:
+        warnings.append(
+            f"O sistema só começa a funcionar na tela aos {before:.0f} segundos; mire "
+            f"em até {contract.MAX_SECONDS_BEFORE_FLOW}. Encurte project e overview"
+        )
     if seconds <= contract.MAX_CORE_SECONDS:
-        return []
+        return warnings
     extra = math.ceil(
         (seconds - contract.MAX_CORE_SECONDS) * storyboard.WORDS_PER_SECOND
     )
     return [
+        *warnings,
         (
             f"O essencial (sem risk e release) tem {seconds:.0f} segundos; mire em até "
             f"{contract.MAX_CORE_SECONDS}. Corte cerca de {extra} palavras ou passe o "
             "que só importa quando algo dá errado para risk"
-        )
+        ),
     ]
+
+
+def _seconds_in(script: Script, wanted: Callable[[str], bool]) -> float:
+    return sum(
+        storyboard.seconds_of(len(storyboard.split_marks(scene.narration)[0].split()))
+        for chapter in script.chapters
+        if wanted(chapter.topic)
+        for scene in chapter.scenes
+    )
 
 
 def _still_scenes(script: Script) -> list[str]:
@@ -497,14 +888,18 @@ def _still_scenes(script: Script) -> list[str]:
             stops = [0, *changes, words]
             longest = max(b - a for a, b in pairwise(stops)) / words
             seconds = storyboard.seconds_of(words) * longest
-            if seconds > contract.MAX_STILL_SECONDS:
+            card = isinstance(scene.panel, contract.Number | contract.Term)
+            if seconds > (
+                contract.MAX_STILL_CARD_SECONDS if card else contract.MAX_STILL_SECONDS
+            ):
                 still.append(f"chapters[{c}].scenes[{s}] ({seconds:.0f} s)")
     if not still:
         return []
     return [
         (
-            f"Tela parada por mais de {contract.MAX_STILL_SECONDS} s, sem marca: "
-            f"{', '.join(still)}. Volte a citar e marcar outro item da tela (repetir o que "
+            f"Tela parada por mais de {contract.MAX_STILL_SECONDS} s, sem marca "
+            f"({contract.MAX_STILL_CARD_SECONDS} s em number e term, que não têm "
+            f"marca): {', '.join(still)}. Volte a citar e marcar outro item da tela (repetir o que "
             "já está aceso não muda nada), ou mostre mais um passo"
         )
     ]
@@ -528,8 +923,7 @@ def _unsaid(analysis: Analysis, script: Script, shown: set[str]) -> list[str]:
 
 
 def _plain(text: str) -> str:
-    letters = unicodedata.normalize("NFD", text.lower())
-    return " ".join(re.findall(r"[a-z0-9]+", re.sub(r"[\u0300-\u036f]", "", letters)))
+    return " ".join(re.findall(r"[a-z0-9]+", _folded(text)))
 
 
 def _length_warnings(mode: contract.Mode, seconds: float) -> list[str]:

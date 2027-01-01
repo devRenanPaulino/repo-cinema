@@ -187,3 +187,28 @@ def test_password_is_hidden_whatever_comes_before_it(before, secret, quote):
     [shown] = redact([line], "app.py")
 
     assert secret not in shown
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "SENHA=Xk9!abcdef",
+        "(SENHA=Xk9!abcdef)",
+        "**token=abc123def456**",
+        "senha: Xk9!abcdef",
+    ],
+)
+def test_prose_hides_a_secret_wherever_the_sentence_puts_it(text):
+    shown = redact([text], prose=True)[0]
+
+    assert "abc" not in shown
+
+
+def test_prose_keeps_what_only_names_the_secret():
+    lines = ["senha: a do administrador", "token: vale 8 dias", "secret: SECRET_KEY"]
+
+    assert redact(lines, prose=True) == lines
+
+
+def test_a_document_is_read_as_prose():
+    assert redact(["SENHA=Xk9!abcdef"], "README.md") != ["SENHA=Xk9!abcdef"]

@@ -1,5 +1,6 @@
 """Monta o player.html: uma página só, sem rede, que toca o storyboard."""
 
+import base64
 import json
 import re
 from importlib import resources
@@ -7,6 +8,7 @@ from importlib import resources
 from repo_cinema.domain import redaction
 
 _PLACEHOLDER = "__STORYBOARD__"
+_FONT = "fonts/barlow-condensed-latin-700-normal.woff2"
 _PARTS = {"__DIAGRAM_CSS__": "diagram.css", "__DIAGRAM_JS__": "diagram.js"}
 
 
@@ -15,6 +17,9 @@ def render(board: dict) -> str:
     page = folder.joinpath("player.html").read_text(encoding="utf-8")
     for mark, name in _PARTS.items():
         page = page.replace(mark, folder.joinpath(name).read_text(encoding="utf-8"), 1)
+    # a letra vai dentro da página, que não usa a rede
+    letters = base64.b64encode(folder.joinpath(_FONT).read_bytes()).decode()
+    page = page.replace("__FONT__", letters, 1)
     # o roteiro traz texto do repositório analisado: "<" escapado não fecha o <script>
     # tudo que entra na página passa pela máscara, venha do código ou da LLM
     # menos as imagens: são bytes do repositório, e mascarar um pedaço as estragaria
@@ -29,19 +34,26 @@ def render(board: dict) -> str:
     return page.replace(_PLACEHOLDER, data, 1)
 
 
-def _redacted(value, path=""):
+# campos escritos pela LLM: podem citar "senha=x" no meio de uma frase
+_PROSE = frozenset(
+    {"action", "alt", "data", "description", "example", "meaning", "narration", "note"}
+    | {"responsibility", "text", "title"}
+)
+
+
+def _redacted(value, path="", prose=False):
     if isinstance(value, str):
-        return "\n".join(redaction.redact(value.split("\n"), path))
+        return "\n".join(redaction.redact(value.split("\n"), path, prose))
     if isinstance(value, list):
         if all(isinstance(item, str) for item in value):
             # juntas: uma chave privada pode estar partida em várias linhas
-            value = redaction.redact(value, path)
-        return [_redacted(item, path) for item in value]
+            value = redaction.redact(value, path, prose)
+        return [_redacted(item, path, prose) for item in value]
     if isinstance(value, dict):
         # num terminal ou pedido, o valor vem sem aspas: vale a regra de configuração
         if value.get("type") in ("terminal", "request"):
             path = "painel.sh"
-        return {key: _redacted(item, path) for key, item in value.items()}
+        return {k: _redacted(v, path, k in _PROSE) for k, v in value.items()}
     return value
 
 

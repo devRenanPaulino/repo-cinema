@@ -38,7 +38,15 @@ def test_metrics_point_out_what_is_outside_the_goal():
     assert found["completo: tabelas"] == ("3 de 5 cenas", False)
     # o capítulo opcional não conta
     assert found["completo: essencial (s)"] == ("300", False)
-    assert found["mostra o produto (imagem do README)"] == ("não", False)
+    assert found["completo: produto em uso (mock)"] == ("0", False)
+    assert found["completo: cartões steps"] == ("0", True)
+
+
+def test_each_state_of_the_illustration_gets_a_photo():
+    assert panel.moments(10, 10, []) == [13.5, 19]
+    # abertura, depois da primeira mudança e o final
+    assert panel.moments(10, 10, [4, 2]) == pytest.approx([11.9, 13.9, 19.9])
+    assert panel.moments(10, 10, [0, 5]) == pytest.approx([14.9, 19.9])
 
 
 def test_averages_go_by_format_and_then_by_person():

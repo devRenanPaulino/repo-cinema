@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 from repo_cinema.domain.analysis import Analysis, Component
-from repo_cinema.domain.repository_map import RepositoryMap
+from repo_cinema.domain.repository_map import RepositoryMap, is_supporting
 
 MAX_MISSING = 8
 # o mesmo teto que o prompt pede: acima dele, mais setas só atrapalham
@@ -109,7 +109,9 @@ def check(
     without_piece = [
         place.path
         for place in places.places
-        if place.starred and not any(path in owners for path in place.files)
+        if place.starred
+        and not is_supporting(place.path)
+        and not any(path in owners for path in place.files)
     ]
     if without_piece:
         warnings.append(

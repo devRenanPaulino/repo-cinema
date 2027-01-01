@@ -3,201 +3,697 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Repo Cinema</title>
 <style>
-:root{color-scheme:dark;--ink:#f2f5ff;--dim:#9aa6c6;--panel:rgba(23,31,58,.82);--line:#33406b;--ui:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;--mono:"Cascadia Mono",Consolas,Menlo,monospace}
+/* Barlow Condensed 700, licença OFL (fonts/LICENSE): só em títulos, números e abas */
+@font-face{font-family:"Barlow Condensed";font-weight:700;font-display:swap;src:url(data:font/woff2;base64,__FONT__) format("woff2")}
+:root{color-scheme:light;--ink:#16181d;--dim:#555b66;--line:#d5d8d6;--panel:#fff;--bg:#eef0ee;--tint:#d5232f;--mark:#ffc629;--ui:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;--mono:"Cascadia Mono",Consolas,Menlo,monospace;--display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:#05070f;color:var(--ink);font:15px/1.4 var(--ui)}
-main{--tint:#6ea8ff;width:min(100%,calc((100vh - 200px)*16/9));min-width:min(100%,560px);margin:0 auto;padding:12px}
-#frame{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:14px;background:#0a0f22}
-#stage{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;overflow:hidden;
-  background:radial-gradient(900px 520px at 12% -8%,color-mix(in srgb,var(--tint) 30%,transparent),transparent 70%),radial-gradient(760px 520px at 100% 108%,color-mix(in srgb,var(--tint) 18%,transparent),transparent 70%),linear-gradient(160deg,#0d1430,#080c1c 60%,#0a1026)}
-#grid{position:absolute;inset:0;background-image:radial-gradient(rgba(190,205,255,.13) 1px,transparent 1.6px);background-size:30px 30px;-webkit-mask-image:radial-gradient(ellipse at 50% 45%,#000 30%,transparent 78%);mask-image:radial-gradient(ellipse at 50% 45%,#000 30%,transparent 78%)}
-#chapter{position:absolute;left:44px;top:22px;padding:4px 14px;border-radius:999px;font-size:15px;font-weight:700;color:var(--tint);background:color-mix(in srgb,var(--tint) 14%,transparent);border:1px solid color-mix(in srgb,var(--tint) 45%,transparent)}
-#heading{position:absolute;left:44px;top:58px;right:44px;margin:0;font-size:34px;line-height:1.2;letter-spacing:-.01em}
-.view{position:absolute;left:44px;top:116px;width:1192px;height:444px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--ui)}
+button,select{font:600 14px var(--ui);color:var(--ink);background:transparent;border:0;border-radius:4px;cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px;box-shadow:0 0 0 2px #fff}
+.i{width:22px;height:22px;fill:currentColor}
+/* cabeçalho: a marca é uma claquete; a aba aberta é um bloco vermelho */
+#top{position:sticky;top:0;z-index:5;display:flex;align-items:stretch;gap:22px;height:60px;padding:0 24px;background:var(--panel);border-bottom:2px solid var(--ink)}
+#brand{display:flex;align-items:center;gap:11px;font:700 24px/1 var(--display);white-space:nowrap}
+#brand svg{width:34px;height:30px;flex:none}
+#repo{align-self:center;min-width:0;padding-left:22px;border-left:2px dashed #9da2a8;font:600 14px var(--mono);color:var(--dim);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#tabs{display:flex;margin-left:auto}
+#tabs button{padding:0 24px;border-radius:0;font:700 21px/1 var(--display)}
+#tabs button:hover{background:var(--bg)}
+#tabs button[aria-selected=true]{background:var(--tint);color:#fff}
+#tabs button:focus-visible{outline-offset:-5px;box-shadow:none}
+/* vídeo */
+#player{width:min(100%,calc((100vh - 252px)*16/9 + 48px));min-width:min(100%,600px);margin:0 auto;padding:16px 24px 24px}
+#frame{position:relative;aspect-ratio:16/9;overflow:hidden;container-type:size;border-radius:4px;background:var(--panel);cursor:pointer;box-shadow:0 0 0 2px var(--ink)}
+#stage{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;overflow:hidden;background:var(--panel)}
+#line{position:absolute;left:36px;top:16px;right:320px;height:38px;display:flex;align-items:center;gap:20px;white-space:nowrap}
+#chapter{display:flex;flex:none;align-items:center;gap:12px;font:700 23px/30px var(--display);color:var(--dim)}
+#chapter b{min-width:34px;padding:0 9px;text-align:center;background:var(--tint);color:#fff}
+#reel{position:absolute;right:36px;top:30px;display:flex;gap:5px}
+#reel i{width:26px;height:9px;background:var(--line)}
+#reel i.seen{background:var(--ink)}
+#reel i.now{background:var(--tint)}
+#heading{position:absolute;left:36px;top:56px;right:36px;margin:0;font:700 54px/1.1 var(--display)}
+/* o cenário: um campo chapado de lado a lado. Verde-cinza é o produto; amarelo claro, os bastidores; vermelho, o número */
+#set,#field{position:absolute;inset:0}
+#field{top:122px;bottom:92px;background:#dfe6e4}
+.backstage #field{background:#ffe9ab}
+.loud #field{background:var(--tint)}
+/* o corte: uma barra puxa a cena nova por cima da folha branca */
+#cut{position:absolute;top:122px;bottom:92px;left:-16px;width:16px;background:var(--tint)}
+.view{position:absolute;left:36px;top:140px;width:1208px;height:400px}
+.full .view{height:470px}
 .view.away{visibility:hidden}
-svg.view{overflow:visible}
-.node rect{fill:color-mix(in srgb,var(--kind) 9%,#161e3d);stroke:color-mix(in srgb,var(--kind) 55%,#1a2244);stroke-width:1.5}
-.node.on rect{fill:color-mix(in srgb,var(--kind) 20%,#161e3d);stroke:var(--kind);stroke-width:2.2;filter:drop-shadow(0 0 12px color-mix(in srgb,var(--kind) 45%,transparent))}
-.node circle{fill:color-mix(in srgb,var(--kind) 22%,transparent)}
-.node .icon{fill:none;stroke:var(--kind);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.node text{fill:var(--ink);font:650 19.5px var(--ui)}
-.node .group{fill:#b4bfdd;font:500 14px var(--ui)}
-.wire{fill:none;stroke:var(--tint);stroke-width:3.5;stroke-dasharray:1}
-.head{fill:var(--tint)}
-.label rect{fill:#0c1230;stroke:color-mix(in srgb,var(--tint) 45%,transparent)}
-.label text{fill:var(--ink);font:600 17px var(--ui);text-anchor:middle}
-.packet{fill:#fff;filter:drop-shadow(0 0 6px var(--tint))}
-#code{display:flex;flex-direction:column;justify-content:center;gap:10px}
-#path{display:flex;flex-wrap:wrap;gap:8px;font-size:15px}
-#path span{padding:5px 14px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--dim)}
-#path span.on{color:var(--ink)}
-#path span.now{border-color:var(--tint);box-shadow:0 0 18px color-mix(in srgb,var(--tint) 35%,transparent)}
+svg.view,.full svg.view{top:134px;height:482px;overflow:visible}
+.zone rect{fill:#fff;stroke:var(--ink);stroke-width:2}
+.zone.far rect{fill:#eef1f0;stroke-dasharray:9 6}
+.zone path{fill:var(--ink)}
+.zone text{fill:#fff;font:700 22px var(--display)}
+.node .shade{fill:none}
+.node .body{fill:color-mix(in srgb,var(--kind) 13%,#fff);stroke:var(--ink);stroke-width:2}
+.node .field{fill:var(--kind)}
+.node.on .shade{fill:var(--tint)}
+.node.on .body{stroke:var(--tint);stroke-width:4}
+.node .edge{fill:none;stroke:var(--ink);stroke-width:2}
+.node.on .edge{stroke:var(--tint);stroke-width:4}
+.node.outside .body,.node.outside .edge{stroke-dasharray:9 6}
+.node .icon{fill:none;stroke:#fff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.node text{fill:var(--ink);font-family:var(--ui);font-weight:650}
+.node .group{fill:#3f444d;font-weight:500}
+.node.ghost :is(.body,.edge){fill:none;stroke:#b4b9bc;stroke-dasharray:9 6}
+.node.ghost .field{fill:var(--bg)}
+.node.ghost .icon{stroke:#a4aab0}
+.node.ghost text{fill:#8d939b}
+.tall text{text-anchor:middle}
+.wire{fill:none;stroke:#7c828b;stroke-width:3.5;stroke-dasharray:1}
+.head{fill:#7c828b}
+.now .wire{stroke:var(--tint);stroke-width:6}
+.now .head{fill:var(--tint)}
+.label rect{fill:#fff;stroke:#7c828b;stroke-width:1.5}
+.label text{fill:var(--ink);font-family:var(--ui);font-weight:600;text-anchor:middle}
+.label.now rect{fill:var(--tint);stroke:var(--tint)}
+.label.now text{fill:#fff}
+.label .count{fill:var(--ink);stroke:#fff}
+.label.now .count{fill:var(--mark);stroke:var(--tint)}
+.label .digit{fill:#fff;font:700 21px var(--display)}
+.label.now .digit{fill:var(--ink)}
+.packet{fill:#fff;stroke:var(--tint);stroke-width:4}
+/* código */
+#code{display:flex;flex-direction:column;gap:12px}
+#path{display:flex;flex-wrap:wrap;gap:8px;font-size:18px}
+#path:empty{display:none}
+#path span{display:flex;align-items:center;gap:9px;padding:2px 12px 2px 4px;background:var(--panel);border:1.5px solid var(--line);border-radius:4px;color:var(--dim)}
+#path span:not(:has(svg)){padding-left:12px}
+#path svg{width:28px;height:28px;padding:4px;border-radius:2px;background:var(--kind);fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#path span.on{color:var(--ink);border-color:var(--ink)}
+#path span.now{border-color:var(--tint)}
+#line #path{flex-wrap:nowrap;min-width:0;overflow:hidden;font-weight:600}
 #path.one span:not(.now){display:none}
-#editor{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;background:#0b1029;border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.45)}
-#file{font:600 14px var(--mono);color:var(--dim);padding:8px 18px;border-bottom:1px solid var(--line);background:#121838;overflow-wrap:anywhere}
-#lines{margin:0;padding:12px 0;font-family:var(--mono);line-height:1.5;tab-size:4;overflow:hidden;min-height:0}
-#lines div{display:flex;padding-right:16px;white-space:pre-wrap}
-#lines b{flex:none;width:calc(var(--digits)*1ch + 34px);padding-right:16px;text-align:right;color:#8390bd;font-weight:400}
+#editor{flex:1;min-height:0;margin:0 8px 8px 0;display:flex;flex-direction:column;border:2px solid var(--ink);border-radius:5px;background:var(--panel);box-shadow:8px 8px 0 var(--ink);overflow:hidden}
+#file{display:flex;align-items:center;gap:16px}
+#file,.card-of>header{padding:9px 20px;background:var(--ink);color:#fff;font:600 18px/1.4 var(--mono);overflow-wrap:anywhere}
+#lines{position:relative;flex:1;display:flex;flex-direction:column;margin:0;padding:8px 0;font-family:var(--mono);line-height:1.45;tab-size:4;overflow:hidden;min-height:0}
+#lines>div{display:flex;flex:none;padding-right:16px;white-space:pre-wrap}
+#lines>:first-child{margin-top:auto}
+#lines>:last-child{margin-bottom:auto}
+#lines.rolls{padding-bottom:26px;mask:linear-gradient(transparent,#000 26px calc(100% - 26px),transparent)}
+#lines b{flex:none;width:calc(var(--digits)*1ch + 40px);padding-right:18px;text-align:right;color:#6b717b;font-weight:400}
 #lines span{overflow-wrap:anywhere;min-width:0}
-#lines.dimmed div:not(.focus) span{color:#8b97bd}
-#lines .lit,.card-of pre .lit,.card-of td.lit{background:color-mix(in srgb,var(--tint) 17%,transparent);box-shadow:inset 4px 0 0 var(--tint)}
+#lines.dimmed div:not(.focus) span{color:#666c76}
+#lines .focus span{font-weight:600}
+.lit{--on:1}
+/* o marca-texto corre pela linha quando a fala chega nela */
+#lines .lit,.card-of pre .lit{background:linear-gradient(var(--mark) 0 0) 0/calc(var(--run,1)*100%) 100% no-repeat;color:var(--ink)}
+#lines .lit,.card-of pre .lit{box-shadow:inset 9px 0 0 var(--tint)}
+#lines .lit b{color:var(--ink)}
+/* o que a linha faz: uma bandeirola que aponta para ela */
+#lines .gloss{flex:none;padding:0 16px 0 calc(var(--digits)*1ch + 40px);white-space:normal;overflow:hidden}
+.gloss em{display:inline-block;margin:.42em 0 .3em .6em;padding:.16em .7em .2em;border-radius:4px;background:var(--ink);color:#fff;font:600 max(23px,.86em)/1.3 var(--ui)}
+#lines>.gloss em{clip-path:none;position:relative}
+#lines>.gloss em::before{content:"";position:absolute;left:18px;top:-9px;border:solid transparent;border-width:0 10px 10px;border-bottom-color:var(--ink)}
+#lines .gloss.lit{background:none!important;box-shadow:none!important}
+#lines .gloss.beside{display:flex;align-items:center;padding:0 0 0 26px;margin-block:-8px;overflow:visible}
+.gloss.beside em{margin:0;padding:.1em .7em .14em 1.3em;border-radius:0 4px 4px 0;clip-path:polygon(.7em 0,100% 0,100% 100%,.7em 100%,0 50%)}
+.gloss.lit em{background:var(--tint)}
+#lines>.gloss.lit em::before{border-bottom-color:var(--tint)}
 /* painéis: um pedido, um terminal, uma tabela, uma imagem. Medidas em em: a letra encolhe até caber */
-#panel{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:26px}
-.card-of{max-width:100%;background:#0b1029;border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.45);overflow:hidden}
-.card-of header{display:flex;align-items:center;gap:10px;padding:11px 18px;background:#121838;border-bottom:1px solid var(--line);font:600 max(14px,.8em) var(--mono);color:var(--dim)}
-.card-of header span{min-width:0;overflow-wrap:anywhere}
-.card-of header b{padding:3px 10px;border-radius:7px;background:var(--tint);color:#071022;font:700 .9em var(--ui)}
-.card-of header b.bad{background:#ff8272}
-.card-of header i{width:11px;height:11px;border-radius:50%;background:#3a4775}
-.card-of pre{margin:0;padding:.7em 0;font-family:var(--mono);line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
-.card-of pre div{padding:0 1.1em}
-.card-of pre .out{color:#b4bfdd}
-.card-of pre .lit:not(.on){color:var(--ink)}
-.card-of table{border-collapse:collapse}
-.card-of td,.card-of th{padding:.6em 1.1em;text-align:left;overflow-wrap:anywhere}
-.card-of th{color:var(--dim);font:600 max(14px,.78em) var(--mono)}
-.card-of td{border-top:1px solid var(--line)}
-.card-of td.lit{box-shadow:inset 0 -3px 0 var(--tint)}
-.card-of.lit,#bullets .lit,#hero .lit{border-color:var(--tint)}
-.exchange{flex:1 1 0;max-width:570px}
-.hop{font-size:34px;color:var(--tint)}
-.card-of .path-of{color:var(--dim)}
+#panel{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:22px}
+.card-of{max-width:100%;border:2px solid var(--ink);border-radius:5px;background:var(--panel);overflow:hidden}
+.card-of>header{display:flex;align-items:center;gap:12px;font-size:max(18px,.72em)}
+.card-of>header span{min-width:0}
+.card-of>header b{padding:1px 12px;border-radius:3px;background:var(--mark);color:var(--ink);font:700 1.15em/1.4 var(--display)}
+.card-of>header b.bad{background:var(--tint);color:#fff}
+.card-of pre{margin:0;padding:.5em 0;font-family:var(--mono);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.card-of pre div{padding:.1em 1em}
+.card-of pre .out{color:var(--dim)}
+.card-of pre .out.lit{color:var(--ink)}
+.card-of pre .typed{font-weight:650}
+/* tabela: cada linha é uma faixa solta, que se levanta quando a fala chega nela */
+.strips{width:100%;height:100%;display:flex;flex-direction:column}
+.strips h3{margin:0;padding-left:4px;font:700 34px/1.1 var(--display)}
+.strips table{flex:1;width:100%;border-collapse:separate;border-spacing:0 12px}
+.strips td,.strips th{text-align:left;overflow-wrap:break-word}
+.strips th{height:1px;padding:0 .9em;color:#434a54;font:700 max(20px,.62em)/1 var(--display)}
+.strips td{padding:.3em .9em;border:solid var(--ink);border-width:2px 0;background:var(--panel);line-height:1.25}
+.strips td:first-child{border-left-width:2px;border-radius:5px 0 0 5px;background:var(--ink);color:#fff;font:700 1.12em/1.05 var(--display)}
+.strips td:last-child{border-right-width:2px;border-radius:0 5px 5px 0}
+/* a linha que ainda não foi falada já se lê, em cinza */
+.strips .wait{background:#f3f6f5;border-style:dashed;border-color:#93a09c;color:#626d69}
+.strips .wait:first-child{background:#cdd6d3;color:#4c5653}
+/* duas linhas, na segunda vez: um cartão de frente para o outro */
+.duel{width:100%;height:100%;display:grid;grid-template:auto minmax(0,1fr)/repeat(2,minmax(0,1fr));gap:12px 28px;padding:0 8px 8px 0}
+.duel h3{grid-column:1/-1;margin:0;font:700 34px/1.1 var(--display)}
+.versus{display:flex;flex-direction:column;min-height:0;border:2px solid var(--ink);border-radius:5px;background:var(--panel);overflow:hidden}
+.versus>strong{flex:none;padding:.3em .6em .34em;background:var(--ink);color:#fff;font:700 1.35em/1.05 var(--display)}
+.versus>div{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;padding:14px 32px;line-height:1.2;overflow-wrap:break-word}
+.versus>div+div{border-top:2px dashed #93a09c}
+.versus small{margin-bottom:.2em;color:#434a54;font:700 max(21px,.55em)/1.1 var(--display)}
+.versus.lit{background:var(--mark);box-shadow:8px 8px 0 var(--ink)}
+.versus.lit>strong{background:var(--tint)}
+.versus.wait{border-style:dashed;border-color:#93a09c;background:#f3f6f5;color:#626d69}
+.versus.wait>strong{background:#cdd6d3;color:#4c5653}
+.strips tr>td.lit{background:linear-gradient(var(--mark) 0 0) 0/calc(var(--run,1)*100%) 100% no-repeat,var(--panel)}
+.strips tr>td.lit:first-child{background:var(--tint)}
+.strips tr:has(.lit){filter:drop-shadow(7px 7px 0 var(--ink))}
+.card-of.lit{border-color:var(--tint);box-shadow:7px 7px 0 var(--tint)}
+.grown{width:calc(100% - 8px);margin-right:auto}
+/* terminal e pastas tomam o quadro inteiro, como o código */
+.window{height:calc(100% - 8px);margin-bottom:auto;display:flex;flex-direction:column}
+.window{box-shadow:8px 8px 0 var(--ink)}
+/* o terminal toma o campo de lado a lado */
+#stage:has(.console) #code{left:0;top:122px;width:1280px;height:506px}
+#stage:has(.console) #path{margin:12px 36px 0}
+.console{width:100%;height:100%;margin:0;border:0;border-bottom:7px solid var(--tint);border-radius:0;box-shadow:none;background:var(--ink)}
+.console>header{gap:9px;padding-inline:36px;background:#33373f}
+.console pre div{padding-inline:40px}
+.console>header::before{content:"";width:46px;height:14px;background:radial-gradient(circle at 7px,#fff 5.5px,transparent 6px) 0/16px 100%}
+.console pre div{color:#fff}
+.console pre .out{color:#b9bdc4}
+.console pre .out.lit{color:#fff;background:none}
+.console pre .typed b{color:var(--mark)}
+.console pre .typed i{display:inline-block;width:.55em;height:1.05em;margin-right:-.55em;vertical-align:-.16em;background:var(--mark)}
+.console pre .typed .rest{opacity:0}
+.console pre .typed.lit{color:#fff;background:#33373f;box-shadow:inset 9px 0 0 var(--mark)}
+.window pre{flex:1;display:flex;flex-direction:column;justify-content:center}
+.window pre div{flex:none;padding-block:.3em}
+.exchange{flex:1 1 0;min-width:0;height:calc(100% - 10px);margin-bottom:auto;display:flex;flex-direction:column;box-shadow:8px 8px 0 var(--ink)}
+.exchange:last-child{margin-right:8px}
+/* a resposta que ainda não veio já tem o lugar dela */
+.exchange.wait{border-style:dashed;border-color:#93a09c;background:none;box-shadow:none}
+.exchange.wait>*{opacity:.38;filter:grayscale(1)}
+.exchange>header{min-height:46px;font-size:18px}
+.exchange .means{display:flex;align-items:baseline;gap:18px;padding:18px 26px 14px;border-bottom:2px dashed var(--ink);font:700 78px/1 var(--display);background:var(--mark)}
+.exchange .means small{font:700 32px/1.1 var(--display)}
+.exchange .means.good{background:#afdeb7}
+.exchange .means.bad{background:var(--tint);color:#fff}
+.exchange pre{margin:auto 0;overflow-wrap:normal}
+.exchange.split pre{overflow-wrap:anywhere}
+.hop{font:700 100px/1.3 var(--display);color:var(--tint)}
+.card-of pre .path-of{position:relative;display:flex;align-items:center;gap:.5em}
+.path-of svg{flex:none;width:1.15em;height:1.15em;fill:#fff;stroke:var(--ink);stroke-width:1.8;stroke-linejoin:round}
+.path-of svg.folder{fill:var(--mark)}
+.path-of.lit svg.folder{fill:#fff}
+.path-of.inside::before{content:"";position:absolute;width:.8em;height:1.6em;margin:-1.5em 0 0 -1.15em;border:solid #8d939b;border-width:0 0 2.5px 2.5px}
+.path-of{color:#666c76}
 .path-of b{color:var(--ink);font-weight:500}
-.path-of.on,.path-of.on b{color:var(--tint);font-weight:700}
-.big{text-align:center}
-.big strong{display:block;font-size:150px;line-height:1.05;letter-spacing:-.03em;color:var(--tint)}
-.big span{display:inline-block;padding:0 .4em;color:var(--dim)}
-.shot{height:100%}
-.shot header{height:36px;white-space:nowrap}
-.shot img{display:block;margin:0 auto;height:calc(100% - 36px);max-width:1190px;object-fit:contain}
-/* imagem sem palavras-chave embaixo desce até perto da legenda */
-#code.tall{height:500px}
-#hero{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;text-align:center}
-#hero h3{margin:0;font-size:78px;line-height:1.2;letter-spacing:-.03em;overflow-wrap:anywhere;max-width:100%}
-#hero div{display:flex;flex-wrap:wrap;gap:18px;justify-content:center}
-#hero span{padding:.6em 1.1em;border-radius:18px;background:var(--panel);border:1px solid color-mix(in srgb,var(--tint) 45%,var(--line));max-width:100%;overflow-wrap:anywhere}
-#bullets{position:absolute;left:44px;right:44px;top:572px;display:flex;gap:10px;justify-content:center}
-#bullets span{padding:6px 16px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:18px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#caption{position:absolute;left:110px;right:110px;top:626px;height:74px;margin:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:27px;font-weight:550;line-height:1.35}
+.path-of.on b{color:var(--tint);font-weight:700}
+.path-of.lit.on b{color:var(--ink)}
+/* poucos caminhos: a pasta em cima, o nome do arquivo grande */
+.few .path-of{padding-block:.42em;line-height:1.2}
+.few .path-of b{display:block;font-size:1.45em;overflow-wrap:anywhere}
+.few .path-of svg{width:2em;height:2em}
+.few .path-of.inside::before{height:2.9em;margin:-2.9em 0 0 -1.05em}
+.big{text-align:center;font-weight:600}
+.big strong{display:block;font:700 330px/.92 var(--display);color:#fff}
+.big span{display:inline-block;font-size:40px;line-height:1.2;margin-top:22px;padding:.2em .8em;border-radius:5px;background:var(--mark);color:var(--ink);box-shadow:7px 7px 0 var(--ink);rotate:-1.2deg}
+/* a imagem do projeto toma o quadro de lado a lado */
+#stage:has(.shot) #code{left:0;top:122px;width:1280px;height:506px}
+.shot{width:100%;height:100%;display:flex;flex-direction:column}
+.shot>div{flex:1;min-height:0;overflow:hidden}
+.shot img{display:block;width:100%;height:100%;object-fit:contain}
+.shot p{flex:none;margin:0;padding:5px 36px;background:var(--mark);font:600 20px/1.3 var(--ui)}
+/* cartões numerados: preenchem o quadro desde o início e ganham cor com a fala */
+.posters{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:24px;width:100%;height:100%;padding:0 8px 8px 0}
+.poster{position:relative;display:flex;flex-direction:column;gap:.24em;padding:26px 28px;border:2px solid var(--ink);border-radius:5px;background:var(--panel);overflow:hidden;overflow-wrap:break-word}
+.poster>b{align-self:flex-start;flex:none;min-width:84px;height:96px;padding:0 20px;background:var(--mark);font:700 82px/94px var(--display);text-align:center}
+.poster>div{margin:auto 0 0}
+.poster strong{display:block;font:700 1em/1.04 var(--display)}
+.poster p{margin:.6em 0 0;font:500 max(21px,.42em)/1.35 var(--ui)}
+.poster.lit{background:var(--tint);border-color:var(--tint);color:#fff;box-shadow:8px 8px 0 var(--ink);overflow:visible}
+.poster.lit>b{color:var(--ink)}
+.poster.wait{border-style:dashed;border-color:#93a09c;background:none;color:#7b8783}
+.poster.wait>b{background:var(--bg)}
+/* em colunas, o número toma o alto do cartão, como a cor da peça no diagrama */
+.columns .poster{gap:0;padding:0}
+.columns .poster>b{align-self:stretch;height:44%;display:grid;place-items:center;border-bottom:2px solid var(--ink);font-size:132px;line-height:1}
+.columns .poster.wait>b{border-bottom-style:dashed;border-color:#b4b9bc}
+.columns .poster>div{margin:0!important;padding:20px 24px}
+.linked.columns .poster:not(:last-child)::after{top:22%}
+/* passos: a linha liga os números */
+.linked .poster{overflow:visible}
+.linked .poster:not(:last-child)::after{content:"";position:absolute;z-index:1;left:100%;top:68px;width:30px;height:12px;margin-left:-2px;background:var(--ink)}
+.linked .poster>div{margin:26px 0 0}
+/* três passos: em faixas, para não repetir sempre as mesmas colunas. Quatro: dois a dois */
+.rows{grid-auto-flow:row;grid-template-rows:repeat(3,minmax(0,1fr));gap:16px}
+.rows .poster{flex-direction:row;align-items:center;gap:34px;padding:0 34px 0 0}
+.rows .poster>b{align-self:stretch;width:150px;height:auto;display:grid;place-items:center;border-right:2px solid var(--ink);font-size:92px}
+.rows .poster>div{flex:1;transform-origin:0 50%;margin:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:34px;padding-right:9%}
+.rows .poster p{margin:0;font-size:29px}
+.linked.rows .poster:not(:last-child)::after{left:68px;top:100%;width:12px;height:22px;margin:0}
+.pairs{grid-auto-flow:row;grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));gap:22px 28px}
+.pairs .poster{padding:0 24px 0 0;flex-direction:row;align-items:center;gap:26px}
+.pairs .poster>b{align-self:stretch;width:104px;height:auto;display:grid;place-items:center;border-right:2px solid var(--ink)}
+.pairs .poster>div{flex:1;margin:0}
+.pairs .poster p{font-size:27px}
+.linked.pairs .poster::after{display:none}
+.linked.pairs .poster:nth-child(odd)::after{display:block;top:calc(50% - 6px);width:32px}
+/* tela do produto: um cenário de lado a lado, com os aparelhos em cima */
+.mock{position:relative;width:100%;height:100%;display:flex;flex-direction:column;--act:#1470cc}
+.mock footer{flex:none;display:flex;align-items:center;justify-content:space-between;gap:24px;height:40px;margin-top:4px;font:600 23px/1.1 var(--ui)}
+.full .mock footer{margin-bottom:-12px}
+/* sem nota, o aviso sobe para a linha dos nomes e a janela ganha a altura */
+.mock footer.spare{position:absolute;right:7px;top:4px;height:36px;margin:0}
+.mock footer.spare.low{top:auto;bottom:0}
+.mock footer.spare.low.left{right:auto;left:0;width:230px;justify-content:center}
+.mock footer.spare.low.left i{margin:0}
+.mock footer i{margin-left:auto;font:600 18px var(--ui);color:var(--dim)}
+.screens{flex:1;min-height:0;display:flex;justify-content:center;gap:30px;padding:4px 7px 0 0}
+.device{flex:1 1 0;min-width:0;max-width:1200px;display:flex;flex-direction:column;justify-content:center}
+.device:has(>.who)>.shell{height:calc(100% - 47px)}
+.device.phone{flex:0 0 312px}
+.who{flex:none;display:flex;align-items:center;gap:10px;height:42px;padding-bottom:6px;font:700 27px/1 var(--display)}
+.who b{width:34px;height:34px;border:2px solid var(--ink);border-radius:50%;background:var(--by);color:#fff;font:700 20px/30px var(--display);text-align:center}
+.shell{flex:none;height:calc(100% - 7px);min-height:0;display:flex;flex-direction:column;border:2px solid var(--ink);border-radius:9px;background:#fff;box-shadow:7px 7px 0 var(--ink);overflow:hidden}
+.shell>header{flex:none;display:flex;align-items:center;gap:8px;height:42px;padding:0 14px;border-bottom:2px solid var(--ink);background:#c9d2d0;font:600 18px/1 var(--ui)}
+.shell>header u{flex:none;width:13px;height:13px;border:1.5px solid var(--ink);border-radius:50%;background:#fff}
+.shell>header span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.browser>.shell>header span{margin-left:8px;padding:5px 14px;border-radius:14px;background:#fff}
+/* título que não é endereço fica na aba, como no navegador */
+.browser>.shell>header.tabbed span{align-self:flex-end;flex:0 1 auto;padding:9px 26px 9px 16px;border:2px solid var(--ink);border-bottom:0;border-radius:9px 9px 0 0;margin-bottom:-2px}
+.desktop>.shell>header{background:var(--ink);color:#fff}
+.desktop>.shell>header u{order:1;border:0;border-radius:2px}
+.phone>.shell{border:9px solid var(--ink);border-radius:36px}
+.phone>.shell>header{height:46px;background:#fff;border-bottom:1.5px solid var(--line);justify-content:center;text-align:center;font-weight:700}
+.phone>.shell>header span{white-space:normal;overflow-wrap:anywhere}
+.phone>.shell>header u{display:none}
+.phone>.shell::after{content:"";flex:none;align-self:center;width:96px;height:5px;margin:6px;border-radius:3px;background:var(--ink)}
+.tell{align-self:center;width:520px;display:flex;flex-direction:column;gap:22px}
+.tell .who{height:auto;gap:18px;font-size:56px}
+.tell .who b{width:76px;height:76px;font-size:46px;line-height:70px}
+.tell p{margin:0;padding-left:22px;border-left:9px solid var(--mark);font:600 34px/1.3 var(--ui)}
+/* a pessoa ao lado da tela dela */
+.tell.slim{width:230px;align-items:center;gap:14px}
+.tell.slim .who{flex-direction:column;height:auto;padding:0;gap:16px;font-size:52px;text-align:center}
+.tell.slim .who b{width:132px;height:132px;border-width:3px;font-size:84px;line-height:124px;box-shadow:6px 6px 0 var(--ink)}
+.tell.last{order:1}
+.surface{position:relative;isolation:isolate;flex:1;min-height:0;overflow:hidden}
+.surface.app{background:#e9edf0}
+/* a folha onde fica o conteúdo do sistema */
+.sheet{position:absolute;border:1.5px solid #c5cccf;border-radius:8px;background:#fff}
+.surface.canvas{background:radial-gradient(#b6c0c4 1.7px,transparent 2px) 0 0/26px 26px #fff}
+/* a caixa que vai nascer guarda o lugar */
+.ghost-box{position:absolute;padding:5px}
+.ghost-box::before{content:"";display:block;height:100%;border:2.5px dashed #aab4b8;border-radius:12px}
+.thing{position:absolute;padding:5px}
+.thing.flush{padding:0}
+.skin{position:relative;width:100%;height:100%;display:flex;align-items:center;gap:10px;min-width:0;font:600 24px/1.18 var(--ui);transform-origin:50% 50%}
+.skin>span{min-width:0}
+.crammed{gap:6px;padding-block:0!important;line-height:1.1}
+.crammed span{overflow-wrap:anywhere}
+.crammed>:is(b,u){zoom:.62}
+.skin s{display:block;height:9px;border-radius:5px;background:#ccd3d1}
+.of-text .skin{align-items:center}
+.of-text .skin.blank{flex-direction:column;align-items:flex-start;justify-content:center}
+.of-text .title{font:700 40px/1.2 var(--display)}
+.of-button .skin{justify-content:center;padding:0 14px;border-radius:8px;background:var(--act);color:#fff;text-align:center;box-shadow:0 4px 0 #0b4a8a}
+.of-input .skin{padding:0 14px;border:2px solid #7f8791;border-radius:7px;background:#fff;font-weight:500}
+.of-input .rest{visibility:hidden}
+.of-input .caret{flex:none;width:2.5px;height:1.2em;margin-left:-8px;background:var(--act)}
+.of-box .skin{justify-content:center;padding:4px 10px;border:3.5px solid var(--ink);border-radius:12px;text-align:center}
+.of-box .skin>i{display:none;position:absolute;width:13px;height:13px;border:2.5px solid var(--tint);background:#fff}
+.of-box.lit .skin>i{display:block}
+.of-card .skin{flex-direction:column;align-items:stretch;justify-content:center;gap:12px;padding:4px 16px;border:2px solid var(--ink);border-radius:8px;box-shadow:0 5px 0 #c3cbc9}
+.of-list .skin{flex-direction:column;align-items:stretch;gap:0;border:2px solid #aab1b3;border-radius:8px;background:#fff;overflow:hidden}
+.of-list .skin>div{flex:1 1 0;min-height:0;display:flex;align-items:center;gap:12px;padding:0 14px}
+.of-list .skin>div+div{border-top:1.5px solid var(--line)}
+.of-list .skin>div>u{flex:none;width:22px;height:22px;border-radius:6px;background:#cfe3fb;border:2px solid var(--act)}
+.of-list .skin>div>span{min-width:0}
+.of-alert .skin{padding:0 14px;border:2.5px solid #b01a25;border-left-width:12px;border-radius:7px;background:#fbe0dd;color:#7d0f18}
+.of-alert .skin>b{flex:none;width:28px;height:28px;border-radius:50%;background:#b01a25;color:#fff;font:700 24px/28px var(--display);text-align:center}
+.of-avatar .skin>b{flex:none;height:min(100%,64px);aspect-ratio:1;display:grid;place-items:center;border:2px solid var(--ink);border-radius:50%;background:var(--by,#d2600a);color:#fff;font:700 24px/1 var(--display)}
+.of-toggle .skin>u{flex:none;margin-left:auto;width:58px;height:32px;padding:4px;border-radius:16px;background:#8b939b}
+.of-toggle .skin>u::before{content:"";display:block;width:24px;height:24px;border-radius:50%;background:#fff}
+.of-toggle .on>u{background:#2b8a3e}
+.of-toggle .on>u::before{margin-left:26px}
+.of-image .skin{border-radius:8px;background:#cfe3fb;overflow:hidden}
+.of-image svg{position:absolute;inset:0;width:100%;height:100%}
+.of-image .skin>span{position:relative;align-self:flex-end;margin:8px;padding:2px 10px;background:#fff}
+.of-bar .skin{gap:16px;padding:0 24px;background:#eef1f0;border-bottom:2px solid var(--line)}
+.of-bar.flush .named:not(.tall){background:var(--act);border-bottom:2px solid var(--ink);color:#fff}
+.of-bar.flush .named:not(.tall) svg{stroke:#fff}
+.of-bar:not(.flush) .skin{border:2px solid var(--ink);border-radius:8px;background:#fff}
+.of-bar .tall{flex-direction:column;padding:14px 0;border:0;border-right:2px solid var(--line)}
+.of-bar svg{flex:none;width:26px;height:26px;fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.of-bar .tools{justify-content:center}
+.of-bar:not(.flush) .tools{width:fit-content;min-width:300px;margin:auto;gap:24px;padding:0 28px;box-shadow:0 3px 0 #c3cbc9}
+.of-bar .skin>span+svg{margin-left:auto}
+.of-grid .skin{align-items:flex-end;justify-content:flex-end;background-color:#fff}
+.of-grid .skin>svg{position:absolute;inset:0;width:100%;height:100%}
+.of-grid .skin>span{position:relative;margin:10px;padding:3px 12px;border:2px solid var(--ink);border-radius:5px;background:var(--mark);font:700 26px/1.1 var(--display)}
+/* o que a fala cita agora */
+.thing.lit:not(.of-text,.of-box,.of-grid,.of-bar,.of-alert) .skin{outline:4px solid var(--tint);outline-offset:1px}
+.of-box.lit .skin{border-color:var(--tint)}
+.of-text.lit .skin>span{background:var(--mark);box-shadow:0 0 0 5px var(--mark)}
+.of-grid.lit::after{content:"";position:absolute;inset:0;border:4px solid var(--tint)}
+.pointer{position:absolute;z-index:3;left:0;top:0;width:0;height:0}
+.pointer svg{position:absolute;left:-3px;top:-2px;width:34px;height:40px;fill:var(--by);stroke:#fff;stroke-width:2;stroke-linejoin:round;filter:drop-shadow(0 0 .8px var(--ink)) drop-shadow(0 0 .8px var(--ink))}
+.pointer span{position:absolute;left:20px;top:31px;padding:3px 10px;border-radius:5px;background:var(--by);color:#fff;font:600 18px/1.2 var(--ui);white-space:nowrap}
+.pointer.flip span{left:auto;right:-4px}
+.pointer.rise span{top:-32px}
+.pointer i{position:absolute;left:-28px;top:-28px;width:56px;height:56px;border:4px solid var(--by);border-radius:50%}
+.entry{height:calc(100% - 8px)!important;margin:0 8px 8px 0;background:var(--panel);box-shadow:8px 8px 0 var(--ink);display:grid;grid-template-columns:minmax(0,43%) minmax(0,1fr);width:100%;height:100%;border:2px solid var(--ink);border-radius:5px;overflow:hidden}
+.entry>div{display:flex;flex-direction:column;justify-content:center;gap:28px;padding:32px 40px;min-width:0;min-height:0}
+.entry.turned{grid-template-columns:minmax(0,1fr) minmax(0,43%)}
+.entry.turned>div:first-child{order:1;border-right:0;border-left:2px dashed var(--ink)}
+.entry>div:first-child{background:var(--mark);border-right:2px dashed var(--ink)}
+.entry strong{font:700 2.7em/1 var(--display);overflow-wrap:break-word}
+.entry small{font:700 24px/1 var(--display)}
+.entry p{margin:0;font-weight:550;line-height:1.35}
+.entry section{padding:16px 20px;border-left:9px solid var(--tint);background:var(--bg)}
+.entry section p{margin-top:8px;font-size:.78em;font-weight:500;overflow-wrap:anywhere}
+.change{display:flex;flex-direction:column;gap:14px;width:100%;height:100%;padding:0 8px 8px 0}
+.change .card-of{flex:auto;display:grid;grid-template:auto minmax(0,1fr)/132px minmax(0,1fr)}
+.change .will{grid-template-rows:1fr}
+.change pre{align-self:center}
+.change .card-of>header{grid-column:1/-1}
+.change .side{display:flex;align-items:center;padding:0 18px;border-right:2px solid var(--ink);font:700 28px/1.05 var(--display)}
+.change .card-of pre div{padding-left:2.1em;text-indent:-1.3em}
+.change .card-of pre div::before{content:"−";display:inline-block;width:1.3em;text-indent:0;font-weight:700}
+.change .was pre div{background:#f9dcd8;font-weight:650}
+.change .will pre div{background:#cdebd0;font-weight:650}
+.change .will pre div::before{content:"+"}
+.change pre .same{background:none!important;color:#5d636d;font-weight:400!important}
+.change pre .same::before{content:""!important}
+.change p{margin:0;font:600 max(21px,1em)/1.35 var(--ui)}
+#hero{display:grid;grid-template-rows:minmax(0,1fr);gap:20px}
+#hero.named{grid-template-rows:auto minmax(0,1fr)}
+#hero h3{margin:0;padding:0 36px;background:var(--ink);color:#fff;font:700 120px/1.25 var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hero:has(.posters:empty){grid-template-rows:1fr}
+#hero .posters:empty{display:none}
+#hero:has(.posters:empty) h3{background:var(--tint);display:flex;align-items:center;justify-content:center}
+#bullets{position:absolute;left:36px;right:36px;top:556px;height:52px;display:flex;gap:12px;justify-content:center}
+#bullets span{display:flex;align-items:center;padding:0 20px;border:2px solid var(--ink);border-radius:4px;background:var(--panel);font-size:22px;font-weight:600;min-width:0;white-space:nowrap}
+#bullets .lit{background:var(--mark)}
+/* legenda: faixa própria, como no cinema */
+#caption{position:absolute;left:0;right:0;bottom:0;height:92px;margin:0;padding:0 60px;display:flex;align-items:center;justify-content:center;background:var(--ink);text-align:center;font-size:29px;font-weight:600;line-height:1.3}
 #caption p{margin:0}
-#caption i{font-style:normal;color:#8b97bd}
-#caption i.said{color:var(--ink)}
-#caption i.now{color:var(--tint)}
-#cover{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2vmin;padding:4%;background:radial-gradient(70% 70% at 50% 0,color-mix(in srgb,var(--tint) 34%,transparent),transparent),#0a0f22}
-#cover h1{margin:0;max-width:20em;font-size:clamp(20px,3.6vw,52px);line-height:1.15;letter-spacing:-.015em}
-#cover p{margin:0;color:var(--dim);font-size:clamp(14px,1.7vw,21px)}
-.idle #controls,.idle #tabs{display:none}
-#start{font:700 clamp(16px,1.8vw,22px) var(--ui);padding:.7em 1.9em;border-radius:999px;border:0;background:var(--tint);color:#071022;cursor:pointer}
-button,select{font:600 13.5px var(--ui);color:var(--ink);background:transparent;border:0;border-radius:8px;cursor:pointer}
-:focus-visible{outline:3px solid var(--tint);outline-offset:2px}
-#tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
-#tabs button{padding:8px 18px;color:var(--dim)}
-#modes{margin-left:auto;display:flex;gap:4px}
-#tabs button:is([aria-selected=true],[aria-pressed=true]){color:var(--ink);background:var(--panel);box-shadow:inset 0 -2px 0 var(--tint)}
-#frame{cursor:pointer}
-#flash{position:absolute;left:50%;top:50%;width:92px;height:92px;margin:-46px;border-radius:50%;background:rgba(5,8,20,.72);display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none}
-#flash.go{animation:flash .6s ease-out}
-@keyframes flash{0%{opacity:1;transform:scale(.7)}100%{opacity:0;transform:scale(1.35)}}
-svg.i{width:22px;height:22px;fill:currentColor}
-#controls{padding-top:6px}
-/* a barra de progresso: um pedaço por capítulo, como no YouTube */
-#track{position:relative;height:22px;display:flex;align-items:center}
+#caption i{font-style:normal;color:#b9bdc4}
+#caption i.said{color:#fff}
+#caption i.now{color:var(--mark)}
+/* troca de capítulo */
+#plate{position:absolute;z-index:2;inset:0 0 92px;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:52px;padding:0 80px;background:var(--tint);color:#fff}
+#plate.turned{grid-template-columns:1fr auto}
+#plate.turned b{order:1}
+#plate b{padding:0 40px;background:var(--mark);color:var(--ink);font:700 330px/1.12 var(--display)}
+#plate strong{display:block;font:700 86px/1.02 var(--display)}
+#plate p{margin:26px 0 0;font-size:25px;font-weight:600}
+#plate p.kept{margin-top:34px;padding-top:22px;border-top:3px dashed #fff;font-size:32px;line-height:1.25}
+#plate p small{display:block;margin-bottom:4px;font:700 25px/1.1 var(--display);color:var(--mark)}
+/* capa e fim: medidas pela largura do quadro */
+#cover,#end{--u:min(1cqw,1.778cqh);position:absolute;inset:0;display:grid;grid-template-columns:55% 45%;background:var(--bg)}
+#cover{grid-template-rows:minmax(0,1fr)}
+#pitch{display:flex;flex-direction:column;justify-content:center;gap:calc(var(--u)*2.2);min-width:0;padding:calc(var(--u)*4.5);background:var(--tint);color:#fff}
+#pitch small,#turn small{font:700 max(15px,calc(var(--u)*2))/1.1 var(--display)}
+#cover h1{margin:0;font:700 calc(var(--u)*7)/.98 var(--display);overflow-wrap:break-word}
+#cover p{margin:0;font:600 max(15px,calc(var(--u)*2.15))/1.35 var(--ui)}
+.go{display:inline-flex;align-items:center;gap:.35em;padding:.62em 1.3em;border-radius:5px;background:var(--mark);color:var(--ink);font:700 max(17px,calc(var(--u)*2.5))/1 var(--display);box-shadow:4px 4px 0 var(--ink)}
+.go:hover{background:#fff}
+.go:active{translate:3px 3px;box-shadow:1px 1px 0 var(--ink)}
+#start{align-self:flex-start;margin-top:calc(var(--u)*.8)}
+#start .i{width:1em;height:1em}
+#ticket{align-self:center;justify-self:center;position:relative;width:84%;border:2px solid var(--ink);border-radius:5px;background:var(--mark);rotate:-1.6deg;box-shadow:calc(var(--u)*.9) calc(var(--u)*.9) 0 var(--ink)}
+#ticket:empty{display:none}
+#ticket header{height:calc(var(--u)*3.2);border-bottom:2px solid var(--ink);background:repeating-linear-gradient(115deg,var(--ink) 0 calc(var(--u)*3),#fff calc(var(--u)*3) calc(var(--u)*6))}
+#ticket>div{display:flex;align-items:flex-end;justify-content:space-between;padding:calc(var(--u)*1.4) calc(var(--u)*2.4);font:700 calc(var(--u)*2.1)/1.15 var(--display)}
+#ticket>div strong{font-size:calc(var(--u)*8.4);line-height:.86}
+#ticket>div span{text-align:right}
+#ticket ol{position:relative;margin:0;padding:calc(var(--u)*1.5) calc(var(--u)*2.4) calc(var(--u)*1.7);border-top:3px dashed var(--ink);list-style:none;font-size:calc(var(--u)*1.42);font-weight:600;line-height:1.3}
+#ticket ol::before,#ticket ol::after{content:"";position:absolute;top:calc(var(--u)*-1.35);width:calc(var(--u)*2.5);height:calc(var(--u)*2.5);border:2px solid var(--ink);border-radius:50%;background:var(--bg)}
+#ticket ol::before{left:calc(var(--u)*-1.35);clip-path:inset(-3px -3px -3px 50%)}
+#ticket ol::after{right:calc(var(--u)*-1.35);clip-path:inset(-3px 50% -3px -3px)}
+#ticket li{display:flex;gap:.8em;padding:calc(var(--u)*var(--gap,.4)) 0}
+#ticket li b{flex:none;width:1.3em;font:700 1.25em/1.04 var(--display)}
+#ticket li span{flex:1;min-width:0}
+#ticket li i{font-style:normal;font-variant-numeric:tabular-nums}
+/* fim: de um lado o próximo passo, do outro o ingresso com mudanças para começar */
+#end{cursor:default}
+#end.alone{grid-template-columns:1fr}
+#turn{display:flex;flex-direction:column;justify-content:center;gap:calc(var(--u)*1.8);min-width:0;padding:calc(var(--u)*4.5);background:var(--tint);color:#fff}
+#turn strong{font:700 calc(var(--u)*9.4)/.92 var(--display);text-wrap:balance}
+#turn p{margin:0;font:600 max(14px,calc(var(--u)*2))/1.35 var(--ui)}
+#turn nav{display:flex;flex-wrap:wrap;gap:calc(var(--u)*1.3)}
+#turn .go{font-size:max(15px,calc(var(--u)*2.15))}
+#turn .go:first-child{font-size:max(17px,calc(var(--u)*2.9))}
+#turn .go:not(:first-child){background:#fff}
+#turn .go:hover{background:#fff}
+#turn .go:not(:first-child):hover{background:var(--mark)}
+#stub{align-self:center;justify-self:center;width:82%;border:2px solid var(--ink);border-radius:5px;background:var(--mark);rotate:1.4deg;box-shadow:calc(var(--u)*.9) calc(var(--u)*.9) 0 var(--ink);overflow:hidden}
+#stub header{height:calc(var(--u)*3.2);border-bottom:2px solid var(--ink);background:repeating-linear-gradient(115deg,var(--ink) 0 calc(var(--u)*3),#fff calc(var(--u)*3) calc(var(--u)*6))}
+#stub b{display:block;padding:calc(var(--u)*1.8) calc(var(--u)*2.4) calc(var(--u)*1.4);border-bottom:3px dashed var(--ink);font:700 calc(var(--u)*3.8)/1 var(--display)}
+#stub button{display:block;width:100%;padding:calc(var(--u)*1.35) calc(var(--u)*2.4);border-radius:0;text-align:left;font:600 max(14px,calc(var(--u)*1.75))/1.3 var(--ui)}
+#stub button+button{border-top:2px solid var(--ink)}
+#stub button:hover{background:#fff}
+@container (max-width:640px){#cover{grid-template-columns:1fr}#end{grid-template-columns:1fr}#stub,#turn p{display:none}#turn{gap:12px;padding:16px}#turn strong{font-size:34px}#turn .go{padding:.5em .8em}#ticket{display:none}#pitch{gap:9px}#pitch .go{margin:0}}
+@container (max-height:260px){#pitch{gap:6px;padding-block:8px}#pitch small{display:none}#cover p{font-size:14px;line-height:1.25}#pitch .go{padding:.5em 1.1em}}
+#flash{position:absolute;left:50%;top:50%;width:92px;height:92px;margin:-46px;border-radius:5px;background:var(--tint);color:#fff;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none}
+#flash .i{width:44px;height:44px}
+#flash.go-on{animation:flash .6s ease-out}
+@keyframes flash{0%{opacity:1;transform:scale(.8)}100%{opacity:0;transform:scale(1.2)}}
+.idle #controls,.idle #tabs,.idle #program{display:none}
+/* no celular a legenda do palco fica pequena: ela é repetida embaixo */
+#reading{display:none}
+#controls{padding-top:8px}
+/* a barra de progresso: um pedaço por capítulo */
+#track{position:relative;height:24px;display:flex;align-items:center}
 #segments{display:flex;gap:3px;width:100%}
-#segments span{height:5px;background:rgba(190,205,255,.22);border-radius:3px;overflow:hidden;transition:height .15s}
-#segments span.extra{opacity:.5}
+#segments span{height:8px;background:#c3c7c5;overflow:hidden;transition:height .15s}
+#segments span.extra{opacity:.6}
 #segments i{display:block;height:100%;width:0;background:var(--tint)}
-#track:hover #segments span{height:9px}
+#track:hover #segments span{height:13px}
 #seek{position:absolute;inset:0;width:100%;margin:0;opacity:0;cursor:pointer}
-#track:focus-within{outline:2px solid var(--tint);border-radius:4px}
-#tip{position:absolute;bottom:24px;transform:translateX(-50%);padding:4px 10px;border-radius:6px;background:#050814;border:1px solid var(--line);font-size:12.5px;white-space:nowrap;pointer-events:none}
+#track:focus-within{outline:3px solid var(--ink);border-radius:4px}
+#tip{position:absolute;z-index:1;bottom:26px;transform:translateX(-50%);padding:4px 10px;border-radius:4px;background:var(--ink);color:#fff;font-size:13px;white-space:nowrap;pointer-events:none}
 #bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
-#bar button[aria-pressed=false]{color:var(--dim)}
-#bar button{min-width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;padding:0 8px}
+#bar button{min-width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;padding:0 8px}
 #bar button:hover,#bar select:hover{background:var(--panel)}
-#bar select{height:34px;padding:0 6px;max-width:190px}
-#bar option{background:#121838}
-#time{margin:0 8px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
-#now{margin-right:auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink)}
-#note{color:var(--dim);font-size:12.5px;min-height:18px}
-main:fullscreen{width:100vw;height:100vh;min-width:0;padding:0;background:#05070f}
-main:fullscreen #tabs,main:fullscreen #note{display:none}
-main:fullscreen #player{height:100%}
-main:fullscreen #frame{height:100%;aspect-ratio:auto;border-radius:0;background:#05070f}
-main:fullscreen #controls{position:fixed;left:0;right:0;bottom:0;padding:28px 18px 8px;background:linear-gradient(transparent,rgba(3,5,14,.94) 45%);transition:opacity .3s,transform .3s}
+#bar #play{width:52px;background:var(--tint);color:#fff}
+#bar #play:hover{background:#b01a25}
+#bar button[aria-pressed=false]{color:#767c86;text-decoration:line-through}
+#bar button[aria-pressed=false] .i{opacity:.45}
+#bar select{height:36px;padding:0 6px;max-width:190px}
+#bar option{background:#fff;color:var(--ink)}
+#time{margin:0 10px;font:700 20px/1 var(--display);font-variant-numeric:tabular-nums;white-space:nowrap}
+#now{flex:1 1 0;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--dim)}
+#modes{display:flex;margin-left:6px;border:2px solid var(--ink);border-radius:4px;overflow:hidden}
+#bar #modes button{height:32px;padding:0 14px;border-radius:0;background:var(--panel);color:var(--ink);text-decoration:none;font:700 17px/1 var(--display)}
+#bar #modes button[aria-pressed=true]{background:var(--ink);color:#fff}
+/* programa da sessão: os capítulos, clicáveis */
+#program{display:flex;gap:3px;margin-top:8px}
+#program button{flex:1 1 0;min-width:0;padding:7px 8px 6px;border-top:3px solid var(--line);border-radius:0;text-align:left;font-size:13px;line-height:1.25;color:var(--dim);display:flex;gap:7px}
+#program button b{font:700 19px/.95 var(--display);color:var(--ink)}
+#program button span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#program button:hover{background:var(--panel)}
+#program button[aria-current]{border-color:var(--tint);color:var(--ink)}
+#program button[aria-current] b{color:var(--tint)}
+#words{margin:12px 0 0;padding:9px 14px;border-left:6px solid var(--mark);background:var(--panel)}
+#words:empty,#player:has(#cover:not([hidden])) #words{display:none}
+#words dt{display:inline;font-weight:700}
+#words dd{display:inline;margin:0}
+#words dd::after{content:"\a";white-space:pre}
+#note{width:min(100% - 48px,1140px);margin:0 auto;color:var(--dim);font-size:13.5px}
+#note:not(:empty){padding:6px 0}
+/* no diagrama, que ocupa a janela, o aviso fica por cima */
+#diagram:not([hidden])~#note:not(:empty){position:fixed;z-index:6;left:50%;bottom:24px;translate:-50%;width:max-content;max-width:calc(100% - 32px);padding:12px 20px;border-radius:5px;background:var(--ink);color:#fff;font-size:15px;font-weight:600}
+@media (max-height:800px){#player{width:min(100%,calc((100vh - 176px)*16/9 + 48px));padding-top:12px}#program{display:none}}
+main:fullscreen{width:100vw;height:100vh;background:var(--ink);overflow:hidden}
+main:fullscreen :is(#top,#note,#program,#words,#reading){display:none}
+main:fullscreen #player{width:100%;height:100%;padding:0}
+main:fullscreen #frame{height:100%;aspect-ratio:auto;border-radius:0;box-shadow:none;background:var(--ink)}
+main:fullscreen #controls{position:fixed;left:0;right:0;bottom:0;padding:8px 18px;background:var(--panel);border-top:3px solid var(--ink);transition:opacity .3s,transform .3s}
 main:fullscreen.quiet #controls{opacity:0;transform:translateY(12px);pointer-events:none}
 main:fullscreen.quiet{cursor:none}
+/* com os controles à vista, o palco inteiro encolhe para cima deles */
+main:fullscreen #stage{transition:transform .2s}
 /* gravação: o palco ocupa a janela e nada fica por cima */
 body.recording{overflow:hidden;cursor:none}
-body.recording #frame{position:fixed;z-index:9;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100vw,177.78vh);height:min(56.25vw,100vh);border-radius:0;pointer-events:none}
-body.recording #flash,body.recording #cover{display:none}
-body.recording main>*:not(#player),body.recording #controls{visibility:hidden}
-dialog{max-width:430px;border:1px solid var(--line);border-radius:14px;background:#121838;color:var(--ink);padding:22px 24px}
-dialog::backdrop{background:rgba(3,5,14,.7)}
-dialog h2{margin:0 0 10px;font-size:19px}
-dialog p,dialog label{font-size:14px;color:var(--dim)}
-dialog label{display:flex;gap:8px;align-items:center}
-dialog div{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
-dialog button{padding:9px 16px;border:1px solid var(--line)}
-#record{background:var(--tint);border-color:var(--tint);color:#071022}
-/* relatório */
-#report{background:#0d1329;border:1px solid var(--line);border-radius:14px;overflow:hidden}
-#tools{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;background:#121838;border-bottom:1px solid var(--line)}
-#tools button{padding:8px 16px;border:1px solid var(--line)}
-#tools button:first-child{background:var(--tint);border-color:var(--tint);color:#071022}
-#doc{max-height:calc(100vh - 170px);overflow:auto;padding:28px clamp(18px,5vw,56px) 48px;font-size:15.5px;line-height:1.65;color:#dde3f7}
-#doc h1{font-size:30px;margin:0 0 14px}
-#doc h2{font-size:21px;margin:36px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
-#doc h3{font-size:16.5px;margin:24px 0 10px}
-#doc blockquote{margin:16px 0;padding:10px 16px;border-left:4px solid var(--tint);background:var(--panel);border-radius:0 8px 8px 0}
-#doc table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
-#doc th,#doc td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top;overflow-wrap:break-word}
-#doc th{background:#161e3d}
-#doc code{font:.9em var(--mono);background:#161e3d;padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
-#doc a{color:var(--tint)}
-#doc svg{display:block;width:100%;height:auto;max-height:720px;margin:12px 0;border:1px solid var(--line);border-radius:10px}
-#doc ul{margin:8px 0;padding-left:20px}
+body.recording #frame{position:fixed;z-index:9;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100vw,177.78vh);height:min(56.25vw,100vh);border-radius:0;box-shadow:none;pointer-events:none}
+body.recording :is(#flash,#cover,#end nav){display:none}
+body.recording main>*:not(#player),body.recording #player>*:not(#frame){visibility:hidden}
+dialog{max-width:450px;padding:0;border:2px solid var(--ink);border-radius:5px;background:var(--panel);color:var(--ink);box-shadow:9px 9px 0 var(--ink)}
+dialog::backdrop{background:rgba(22,24,29,.62)}
+dialog h2{margin:0;padding:14px 24px;background:var(--tint);color:#fff;font:700 28px/1.1 var(--display)}
+dialog>:not(h2){margin:14px 24px}
+dialog label{display:flex;gap:10px;align-items:center;font-weight:600}
+dialog input{width:18px;height:18px;accent-color:var(--tint)}
+dialog>div{display:flex;justify-content:flex-end;gap:10px;margin:20px 24px!important}
+dialog button,#tools button,.copyable button{padding:9px 18px;border:2px solid var(--ink);background:var(--panel)}
+:is(dialog,#tools,.copyable) button:hover{background:var(--mark)}
+#record,#tools #pdf{background:var(--tint);border-color:var(--tint);color:#fff}
+:is(#record,#pdf):hover{background:#b01a25!important}
+#record:disabled{background:var(--line)!important;border-color:var(--line);color:var(--dim);cursor:not-allowed}
+/* relatório: índice ao lado, texto em coluna de leitura */
+#report{position:relative;display:grid;grid-template-columns:230px minmax(0,900px);justify-content:center;gap:36px;padding:28px 24px 60px}
+#aside{position:sticky;top:88px;align-self:start;max-height:calc(100vh - 110px);overflow:auto}
+#index{border-top:2px solid var(--ink)}
+#index a{display:block;padding:9px 10px 9px 12px;border-bottom:1px solid var(--line);border-left:5px solid transparent;color:var(--ink);font-weight:600;line-height:1.3;text-decoration:none}
+#index a:hover{background:var(--panel)}
+#index a[aria-current]{border-left-color:var(--tint);background:var(--panel);color:var(--tint)}
+#tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+#tools button{padding:8px 13px}
+#doc{min-width:0;padding:0 clamp(18px,6vw,72px) 56px;border:2px solid var(--ink);border-radius:5px;background:var(--panel);font-size:17px;line-height:1.62;overflow:hidden}
+#doc :is(p,li,blockquote){max-width:70ch;overflow-wrap:break-word}
+#doc h1{margin:0 calc(-1*clamp(18px,6vw,72px)) 28px;padding:30px clamp(18px,6vw,72px) 26px;background:var(--tint);color:#fff;font:700 clamp(46px,8vw,92px)/.95 var(--display);overflow-wrap:break-word}
+#doc h1+p{font-size:21px;line-height:1.5}
+#doc :is(h2,h3,h4){scroll-margin-top:80px}
+#doc h2{margin:52px 0 16px;padding-top:14px;border-top:3px solid var(--ink);font:700 36px/1.1 var(--display)}
+#doc h3{margin:34px 0 10px;font:700 25px/1.15 var(--display)}
+#doc h4{margin:22px 0 8px;font-size:17px}
+#doc blockquote{margin:18px 0;padding:12px 18px;border-left:7px solid var(--mark);background:var(--bg)}
+#doc em{font-style:normal;color:var(--dim)}
+#doc table{width:100%;border-collapse:collapse;margin:14px 0;font-size:15px;line-height:1.45}
+#doc :is(th,td){min-width:110px;border-bottom:1.5px solid var(--line);padding:9px 12px 9px 0;text-align:left;vertical-align:top;overflow-wrap:break-word}
+#doc th{border-color:var(--ink);font-weight:700}
+#doc code{font:.88em var(--mono);background:var(--bg);padding:2px 6px;border-radius:3px;overflow-wrap:anywhere}
+#doc a{color:#b01a25;text-underline-offset:3px}
+/* palavra do glossário, explicada onde aparece */
+.gloss-of{border-bottom:2px dotted var(--tint);cursor:help}
+.gloss-of:hover,.gloss-of[aria-describedby]{background:#fff0bf}
+#meaning{position:absolute;z-index:4;width:max-content;max-width:min(330px,calc(100vw - 24px));padding:11px 15px;border-radius:5px;background:var(--ink);color:#fff;font-size:15px;line-height:1.4}
+#meaning b{display:block;font:700 19px/1.2 var(--display);color:var(--mark)}
+#doc ul{margin:10px 0;padding-left:22px}
+#doc li{margin:5px 0}
+#doc ol{margin:14px 0;padding:0;list-style:none}
+#doc ol>li{position:relative;margin:0 0 12px;padding:2px 0 2px 46px}
+#doc ol>li>b:first-child{position:absolute;left:0;top:0;min-width:32px;height:32px;padding:0 6px;background:var(--mark);font:700 22px/31px var(--display);text-align:center}
+#doc details{margin-top:52px;border-top:3px solid var(--ink)}
+#doc summary{display:flex;align-items:center;gap:12px;padding:14px 0;cursor:pointer;list-style:none}
+#doc summary::-webkit-details-marker{display:none}
+#doc summary::before{content:"+";flex:none;width:32px;height:32px;background:var(--mark);font:700 30px/29px var(--display);text-align:center}
+#doc details[open]>summary::before{content:"−"}
+#doc summary h2{margin:0;padding:0;border:0}
+#doc .figure{margin:18px 0;overflow-x:auto;border:2px solid var(--ink);border-radius:5px}
+#doc .figure svg{display:block;width:100%;min-width:680px;height:auto;max-height:820px}
+#doc figure{margin:22px 0;padding:14px;border:2px solid var(--ink);border-radius:5px;background:var(--bg)}
+#doc figure img{display:block;max-width:100%;max-height:460px;margin:auto}
+#doc figcaption{margin-top:10px;color:var(--dim);font-size:14px}
+.copyable{position:relative;margin:14px 0}
+.copyable pre{margin:0;padding:16px 112px 16px 18px;border-radius:5px;background:var(--ink);color:#fff;font:15px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.copyable button{position:absolute;right:9px;top:9px;padding:5px 12px;border:0}
 __DIAGRAM_CSS__
+@media (max-width:900px){
+  #report{display:block;padding:14px 12px 40px}
+  #aside{position:static;max-height:none;margin-bottom:16px}
+  #index{display:flex;flex-wrap:wrap;gap:6px;border:0}
+  #index a{padding:6px 11px;border:1.5px solid var(--line);border-radius:4px;background:var(--panel);font-size:14px}
+  #repo{display:none}
+  #doc table{display:block;overflow-x:auto}
+}
+@media (max-width:640px){
+  #top{gap:0;padding:0 0 0 12px;height:54px}
+  #brand{font-size:0;gap:0}
+  #tabs{flex:1;justify-content:flex-end;margin:0}
+  #tabs button{padding:0 15px;font-size:20px}
+  #player{min-width:0;padding:0 0 20px}
+  #frame{border-radius:0}
+  #controls,#words{margin-inline:12px}
+  #reading{display:flex;align-items:center;min-height:62px;padding:8px 14px;background:var(--ink);color:#fff;font-size:17px;font-weight:600;line-height:1.35}
+  #reading:empty,#player:has(#cover:not([hidden])) #reading{display:none}
+  main:not(:fullscreen) #caption{visibility:hidden}
+  body.recording #caption{visibility:visible!important}
+  #program{display:block;margin:14px 12px 0}
+  #program button{width:100%;min-height:44px;align-items:center;font-size:15px}
+  #now{display:none}
+  #speed{margin-left:auto}
+  #voice{max-width:120px!important}
+  #modes{order:-1;margin:0 0 6px;flex-basis:100%}
+  #modes button{flex:1}
+  #doc{font-size:16px}
+  #doc h2{font-size:31px}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.packet{display:none}}
 @media print{
   @page{margin:14mm}
-  body{background:#fff;color:#111}
-  main{width:auto;min-width:0;padding:0}
-  #tabs,#player,#diagram,#tools,#note{display:none!important}
-  #report{display:block!important;border:0;background:#fff}
-  #doc{max-height:none;overflow:visible;padding:0;color:#111;font-size:11pt}
-  #doc th,#doc code{background:#eef0f7}
-  #doc th,#doc td,#doc h2{border-color:#c5cade}
-  #doc blockquote{background:#f3f4fa}
-  #doc a{color:#111}
-  #doc tr,#doc svg{break-inside:avoid}
-  #doc h2,#doc h3,#doc thead{break-after:avoid}
-  #doc svg{print-color-adjust:exact;-webkit-print-color-adjust:exact;max-height:240mm}
+  body{background:#fff}
+  #top,#player,#diagram,#aside,#note,.copyable button{display:none!important}
+  #report{display:block!important;padding:0}
+  #doc{padding:0;border:0;font-size:10.5pt;overflow:visible}
+  #doc h1{margin:0 0 14px;padding:14px 18px;font-size:44pt;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  #doc h2{margin-top:22px;font-size:21pt}
+  #doc h3{font-size:15pt}
+  #doc details{margin-top:22px}
+  #doc summary::before{display:none}
+  #doc table{display:table;font-size:9pt}
+  #doc a{color:var(--ink)}
+  .gloss-of{border:0}
+  #meaning{display:none}
+  #doc :is(p,li,blockquote){max-width:none}
+  #doc :is(tr,li,.figure,figure,pre){break-inside:avoid}
+  #doc :is(h2,h3,h4,thead,summary){break-after:avoid}
+  #doc .figure svg{min-width:0;max-height:150mm}
+  #doc figure{margin:12px 0;padding:8px}
+  #doc figure img{max-height:62mm}
+  #doc :is(svg,li b,pre,blockquote,code){print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .copyable pre{padding:10px 12px;border:1px solid var(--ink);background:#fff;color:var(--ink);font-size:9pt}
+}
+/* report r3 */
+/* antes e depois: dois blocos de código seguidos */
+.copyable:has(+.copyable),.copyable+.copyable{display:inline-block;width:calc(50% - 4px);margin:4px 0 22px;vertical-align:top}
+.copyable+.copyable{margin-left:8px}
+.copyable:has(+.copyable) pre,.copyable+.copyable pre{padding:44px 14px 14px;border:1.5px solid var(--ink);color:var(--ink);font-size:13.5px;tab-size:2}
+.copyable:has(+.copyable) pre{background:#fbe4e4}
+.copyable+.copyable pre{background:#e2f3e4}
+.copyable:has(+.copyable)::before,.copyable+.copyable::before{position:absolute;left:14px;top:9px;font:700 20px/1.2 var(--display)}
+.copyable:has(+.copyable)::before{content:"− Como é"}
+.copyable+.copyable::before{content:"+ Como fica"}
+.copyable:has(+.copyable) button{display:none}
+.copyable+.copyable button{border:1.5px solid var(--ink);padding:3px 10px}
+/* o tamanho da receita, sob o título */
+#doc h3+p>em:first-child{margin-right:4px;padding:2px 9px;border-radius:3px;background:var(--ink);color:#fff;font-weight:600}
+#doc h3:has(+p>em:first-child){margin-top:44px;padding-top:22px;border-top:1.5px solid var(--line)}
+/* a palavra já está explicada ali mesmo */
+#doc :is(blockquote,td:first-child>strong) .gloss-of{border:0;background:none;pointer-events:none}
+/* fechadas, dizem o que guardam */
+#doc summary{flex-wrap:wrap}
+#doc summary::after{flex-basis:100%;padding-left:44px;color:var(--dim)}
+#doc summary:has(#s-para-consulta)::after{content:"Glossário, todas as peças e ligações, configuração, publicação, testes, pastas e perguntas em aberto."}
+#doc summary:has(#s-onde-conferir)::after{content:"Cada trecho do código citado aqui e o que ele prova."}
+#doc figure img{max-height:340px}
+#doc details:has(>summary>h3){margin:0;border-top:1.5px solid var(--line)}
+#doc details:has(>summary>h3)[open]{padding-bottom:20px}
+#doc summary>h3{margin:0;padding:0!important;border:0!important}
+@media (max-width:640px){
+  .copyable:has(+.copyable),.copyable+.copyable{display:block;width:auto;margin:4px 0 0}
+  .copyable+.copyable{margin:8px 0 20px}
+}
+@media print{
+  .copyable:has(+.copyable) pre,.copyable+.copyable pre{padding:26pt 8px 8px;font-size:8pt}
+  .copyable:has(+.copyable),.copyable+.copyable,.copyable pre{print-color-adjust:exact;-webkit-print-color-adjust:exact}
 }
 </style>
 </head>
 <body>
 <main id="main" class="idle">
-  <div id="tabs" role="tablist" hidden><button role="tab" id="tab-video" aria-selected="true">Vídeo</button><button role="tab" id="tab-diagram" aria-selected="false">Diagrama</button><button role="tab" id="tab-report" aria-selected="false">Relatório</button><span id="modes" hidden></span></div>
+  <header id="top">
+    <div id="brand"><svg viewBox="0 0 34 30" aria-hidden="true"><path fill="#d5232f" d="M1 12h32v17H1z"/><path fill="#16181d" d="M1 3.6L32 0l.9 6.8L1.9 10.5z"/><path fill="#fff" d="M8 2.8l5-.6 3 6.7-5 .6zM19 1.5l5-.6 3 6.7-5 .6zM14 16l8 4.5-8 4.5z"/></svg>Repo Cinema</div>
+    <div id="repo"></div>
+    <div id="tabs" role="tablist" hidden><button role="tab" id="tab-video" aria-selected="true" aria-controls="player">Vídeo</button><button role="tab" id="tab-diagram" aria-selected="false" aria-controls="diagram">Diagrama</button><button role="tab" id="tab-report" aria-selected="false" aria-controls="report">Relatório</button></div>
+  </header>
   <div id="player">
   <div id="frame">
     <div id="stage">
-      <div id="grid"></div>
-      <div id="chapter"></div>
+      <div id="line"><div id="chapter"></div></div>
+      <div id="reel"></div>
       <h2 id="heading"></h2>
-      <svg id="map" class="view" viewBox="0 0 1192 444" aria-hidden="true"><g id="arrows"></g><g id="nodes"></g><g id="labels"></g></svg>
+      <div id="set">
+      <div id="field"></div>
+      <svg id="map" class="view" viewBox="0 0 1208 482" aria-hidden="true"><g id="floor"><g id="zones"></g><g id="arrows"></g><g id="nodes"></g><g id="labels"></g></g></svg>
       <div id="code" class="view away"><div id="path"></div><div id="editor"><div id="file"></div><pre id="lines"></pre></div><div id="panel" hidden></div></div>
-      <div id="hero" class="view away"><h3></h3><div></div></div>
+      <div id="hero" class="view away"><h3></h3><div class="posters"></div></div>
       <div id="bullets"></div>
+      </div>
+      <div id="cut" hidden></div>
+      <div id="plate" hidden><b></b><div><strong></strong><p></p></div></div>
       <div id="caption"><p></p></div>
     </div>
     <!-- fora do palco: sem JavaScript nada é redimensionado, e o aviso precisa caber -->
-    <div id="cover"><h1>Este visualizador não roda o vídeo</h1><p>Salve o arquivo no computador e abra com o Chrome ou o Edge.</p><button id="start" hidden>Assistir</button></div>
+    <div id="cover"><div id="pitch"><small>Repo Cinema apresenta</small><h1>Este visualizador não roda o vídeo</h1><p>Salve o arquivo no computador e abra com o Chrome ou o Edge.</p><button id="start" class="go" hidden>Assistir</button></div><div id="ticket"></div></div>
+    <div id="end" hidden><div id="turn"><small></small><strong>Agora é a sua vez</strong><p></p><nav></nav></div><div id="stub"></div></div>
     <div id="flash"></div>
   </div>
+  <div id="reading"></div>
   <div id="controls">
     <div id="track">
       <div id="segments"></div>
@@ -217,13 +713,15 @@ __DIAGRAM_CSS__
       <button id="effects" aria-label="Efeitos sonoros" aria-pressed="true" title="Efeitos sonoros"></button>
       <button id="save" aria-label="Baixar vídeo" title="Baixar vídeo"></button>
       <button id="full" aria-label="Tela cheia" title="Tela cheia (F)"></button>
+      <span id="modes" role="group" aria-label="Versão do vídeo" hidden></span>
     </div>
   </div>
+  <nav id="program" aria-label="Capítulos"></nav>
+  <dl id="words" aria-label="Palavras desta cena"></dl>
   </div>
   <section id="diagram" aria-label="Diagrama da arquitetura" hidden>
     <div id="dbar">
       <select id="flow" aria-label="O que mostrar no diagrama"></select>
-      <button id="theme">Fundo claro</button>
       <button id="copy">Copiar imagem</button>
       <button id="more" popovertarget="menu">Levar para…</button>
       <button id="png" class="main">Baixar PNG</button>
@@ -245,8 +743,9 @@ __DIAGRAM_CSS__
     </div>
   </section>
   <div id="report" hidden>
-    <div id="tools"><button id="pdf" title="Na janela de impressão, escolha Salvar como PDF">Baixar PDF</button><button id="md">Baixar .md</button></div>
+    <div id="aside"><nav id="index" aria-label="Seções do relatório"></nav><div id="tools"><button id="pdf" title="Na janela de impressão, escolha Salvar como PDF">Baixar PDF</button><button id="md">Baixar .md</button></div></div>
     <article id="doc"></article>
+    <div id="meaning" role="tooltip" hidden></div>
   </div>
   <div id="note" role="status"></div>
   <dialog id="export">
@@ -265,21 +764,25 @@ const board = JSON.parse(document.getElementById("data").textContent);
 const $ = id => document.getElementById(id);
 const SVG = "http://www.w3.org/2000/svg";
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// nome, cor viva do tipo e ícone; o fundo claro sai por mistura
 const KINDS = {
-  person: ["pessoa", "#ffb86b", "M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8M4 21c1-5 15-5 16 0"],
-  screen: ["tela", "#5ec8ff", "M3 4h18v12H3zM8 21h8M12 16v5"],
-  service: ["serviço", "#7aa2ff", "M4 4h16v6H4zM4 14h16v6H4zM7 7h.5M7 17h.5"],
-  database: ["banco de dados", "#b494ff", "M4 6c0-4 16-4 16 0s-16 4-16 0M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0"],
-  cache: ["cache", "#ff9f7a", "M13 2L4 14h7l-1 8 9-12h-7z"],
-  storage: ["arquivos", "#c3a6ff", "M3 6h6l2 3h10v11H3z"],
-  gateway: ["porta de entrada", "#59d6d6", "M12 3l8 3v6c0 5-4 8-8 9c-4-1-8-4-8-9V6zM8 12h8M13 9l3 3l-3 3"],
-  cdn: ["CDN", "#8fd16f", "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18"],
-  system: ["sistema", "#7aa2ff", "M3 4h18v16H3zM3 9h18M9 9v11"],
-  queue: ["fila", "#ff8fc7", "M4 6h4v12H4zM10 6h4v12h-4zM16 6h4v12h-4z"],
-  job: ["tarefa", "#ffd36b", "M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"],
-  external: ["externo", "#5fe0b0", "M14 4h6v6M20 4l-9 9M19 14v6H4V5h6"],
+  person: ["pessoa", "#d2600a", "M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8M4 21c1-5 15-5 16 0"],
+  screen: ["tela", "#1470cc", "M3 4h18v12H3zM8 21h8M12 16v5"],
+  service: ["serviço", "#4a4ec7", "M4 4h16v6H4zM4 14h16v6H4zM7 7h.5M7 17h.5"],
+  // serviço que roda no navegador ou no aparelho da pessoa
+  code: ["código", "#4a4ec7", "M8 6l-6 6l6 6M16 6l6 6l-6 6M14 4l-4 16"],
+  database: ["banco de dados", "#8a3cc2", "M4 6c0-4 16-4 16 0s-16 4-16 0M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0"],
+  cache: ["cache", "#97700b", "M13 2L4 14h7l-1 8 9-12h-7z"],
+  storage: ["arquivos", "#8a5a33", "M3 6h6l2 3h10v11H3z"],
+  gateway: ["porta de entrada", "#0b7f86", "M12 3l8 3v6c0 5-4 8-8 9c-4-1-8-4-8-9V6zM8 12h8M13 9l3 3l-3 3"],
+  cdn: ["CDN", "#3b8527", "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18"],
+  system: ["sistema", "#4a4ec7", "M3 4h18v16H3zM3 9h18M9 9v11"],
+  queue: ["fila", "#cc2d7c", "M4 6h4v12H4zM10 6h4v12h-4zM16 6h4v12h-4z"],
+  job: ["tarefa", "#63780f", "M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"],
+  external: ["externo", "#626873", "M14 4h6v6M20 4l-9 9M19 14v6H4V5h6"],
 };
-const TINTS = {project: "#8fb4ff", overview: "#6ea8ff", flow: "#4fd8b0", decision: "#ffc861", data: "#b99bff", risk: "#ff8272", change: "#ffc861", release: "#c9d2ea"};
+
+const kindOf = part => part.kind === "service" && ["browser", "device"].includes(part.place) ? KINDS.code : KINDS[part.kind] ?? KINDS.service;
 
 // texto do repositório só entra por textContent
 function el(tag, text, parent) {
@@ -295,6 +798,11 @@ function svg(tag, attrs, parent) {
   return node;
 }
 __DIAGRAM_JS__
+
+// "canal da sala" aparece como "Canal da sala"; npm, localStorage e docker-compose ficam como são
+const titled = name => /^(app|bot|(?=\p{Ll}*[aeiouáéíóúâêôãõ])\p{Ll}{4,})(?=\s|$)/u.test(name) ? name[0].toUpperCase() + name.slice(1) : name;
+const written = board.components.map(c => c.name);
+for (const c of board.components) c.name = titled(c.name);
 
 // versões antigas traziam um vídeo só, na raiz
 const videos = board.videos ?? (board.chapters ? [board] : []);
@@ -339,6 +847,7 @@ function playEffects(from, to) {
   const scene = scenes[sceneAt(to)], inside = at => scene.start + at > from && scene.start + at <= to;
   if (scene.start > from && scenes[sceneAt(from)].c !== scene.c) SOUNDS.chapter();
   else if (scene.staged && scene.arrowAt.some(inside)) SOUNDS.arrow();
+  else if (scene.panel?.type === "mock" && scene.cues?.screen.some(([, at]) => inside(at))) SOUNDS.piece();
   else if (scene.staged ? [...scene.nodeAt.values()].some(inside) : scene.hero && scene.bulletAt.some(inside)) SOUNDS.piece();
 }
 
@@ -419,14 +928,24 @@ scenes.forEach((scene, index) => {
     const first = scene.arrows.length ? scene.ids[0] : scene.ids.reduce((a, b) => scene.nodeAt.get(b) < scene.nodeAt.get(a) ? b : a);
     scene.nodeAt.set(first, .2);
   }
+  // corte só quando o cenário muda: as mesmas peças ou a mesma tela seguem sem interrupção
+  const setting = s => s?.panel?.type === "mock" ? s.panel.screens.map(screen => screen.kind + screen.title + screen.who).join("|") : "";
+  scene.cut = index > 0 && last.c === scene.c && !kept.length && !(setting(scene) && setting(scene) === setting(last));
   scene.bulletAt = scene.cues ? firstAt(scene.cues.bullets, scene.bullets.length) : cues(scene, scene.bullets, scene.hero);
   if (scene.hero && scene.bulletAt.length) scene.bulletAt[0] = .3;
 });
 
 /* ---------- palco: só as peças da cena, grandes, na ordem da história ---------- */
-const W = 240, H = 92, STAGE_W = 1192, STAGE_H = 444;
+const STAGE_W = 1208;
+// com palavras-chave embaixo, sobra menos altura
+let STAGE_H = 482;
+// onde cada peça roda vira uma faixa do cenário
+const PLACES = {browser: "No navegador", device: "No aparelho", server: "No servidor", external: "Fora do projeto"};
+const placeOf = id => { const {place, kind} = parts.get(id); return PLACES[place] ? place : kind === "external" ? kind : ""; };
+const zoned = board.components.some(c => PLACES[c.place]);
+if (zoned) $("floor").setAttribute("transform", "translate(0 52)");
 
-// quebra em linhas pela largura medida; palavra que não cabe é partida
+// quebra em linhas pela largura medida; só a palavra maior que a peça é partida
 function wrap(text, max, size, weight, most = 9) {
   const lines = [""], width = line => Diagram.textWidth(line, size, weight);
   for (const word of text.split(" ")) {
@@ -452,15 +971,20 @@ function grids(n) {
   fill([], n);
   return out.flatMap(counts => [false, true].map(level => {
     const cols = counts.length, rows = Math.max(...counts);
-    const k = Math.min([1.6, 1.4, 1.12][cols - 1], (STAGE_H - (rows - 1) * (rows > 3 ? 28 : 64)) / rows / H);
-    const w = W * k, h = H * k;
-    const stepX = w + (cols > 1 ? Math.min(380, (STAGE_W - cols * w) / (cols - 1)) : 0);
-    const stepY = h + (rows > 1 ? Math.min(120, (STAGE_H - rows * h) / (rows - 1)) : 0);
+    const k = Math.min([1.9, 1.7, 1.15][cols - 1], (STAGE_H - (rows - 1) * (rows > 2 ? 46 : zoned ? 78 : 64)) / rows / 104);
+    // sozinha, toma o palco; lado a lado, é um cartaz em pé; em várias linhas, deitada
+    const look = n === 1 ? {w: 960, h: 330, field: 290, icon: 7, name: 62, under: 31, alone: true}
+      : rows === 1 ? cols === 2 ? {w: 410, h: 350, field: 176, icon: 5, name: 40, under: 24, tall: true}
+        : {w: 262, h: 324, field: 158, icon: 4.6, name: 31, under: 21, tall: true}
+      : {w: 250 * k, h: 104 * k, field: 66 * k, icon: 1.8 * k, name: 22 * k, under: Math.max(17, 16.5 * k)};
+    const {w, h} = look;
+    const stepX = w + (cols > 1 ? Math.min(388, (STAGE_W - 8 - cols * w) / (cols - 1)) : 0);
+    const stepY = h + (rows > 1 ? Math.min(120, (STAGE_H - 8 - rows * h) / (rows - 1)) : 0);
     const spots = counts.flatMap((count, col) => Array.from({length: count}, (_, j) => {
       const row = j - ((level ? rows : count) - 1) / 2;
-      return {col, row, x: STAGE_W / 2 + (col - (cols - 1) / 2) * stepX, y: STAGE_H / 2 + row * stepY, w, h};
+      return {col, row, x: STAGE_W / 2 - 4 + (col - (cols - 1) / 2) * stepX, y: STAGE_H / 2 - 4 + row * stepY, w, h};
     }));
-    return {k, spots, uneven: rows - Math.min(...counts) + rows * .3};
+    return {look, spots, uneven: rows - Math.min(...counts) + rows * .3};
   }));
 }
 
@@ -492,8 +1016,10 @@ function meet(p, q) {
 }
 
 // quanto a posição atrapalha a leitura: ideal é seguir para a direita ou para baixo, sem cruzar nada
-function strain(at, arrows) {
+function strain(at, arrows, places) {
   let sum = 0;
+  // peças do mesmo lugar ficam juntas
+  at.forEach((b, i) => at.slice(0, i).forEach((a, j) => { if (places[i] !== places[j] ? a.col === b.col : Math.abs(a.col - b.col) > 1) sum += 1.3; }));
   const lines = arrows.map(([from, to], i) => {
     const a = at[from], b = at[to], over = b.col - a.col, down = b.row - a.row, line = lineOf(a, b);
     sum += over ? (over > 0 ? 0 : 2.4 - i / 10) + (Math.abs(over) - 1) * 1.5 + down * down * .8 : Math.abs(down) + (down > 0 ? 0 : 1.2);
@@ -507,13 +1033,16 @@ function strain(at, arrows) {
 }
 
 // põe cada rótulo junto da sua linha, onde não cobre peça, outra seta nem outro rótulo
-function tagsOf(scene, lines, at) {
-  const tags = [];
-  let penalty = 0;
+function tagsOf(scene, lines, at, size) {
+  const tags = [], row = size * 1.24;
+  let penalty = 0, tight = false;
   lines.forEach((line, i) => {
     const dx = line.x2 - line.x1, dy = line.y2 - line.y1, long = Math.hypot(dx, dy);
-    const text = wrap(scene.arrows[i].label, dx ? Math.abs(dx) - 24 : 250, 17, 600);
-    const w = Math.max(...text.map(row => Diagram.textWidth(row, 17, 600))) + 22, h = text.length * 21 + 8;
+    // a palavra mais comprida cabe inteira: alarga a etiqueta
+    const {label} = scene.arrows[i], longest = Math.max(...label.split(" ").map(word => Diagram.textWidth(word, size, 600)));
+    tight ||= dx && !dy && longest > Math.abs(dx) - 36;
+    const text = wrap(label, Math.max(longest + 1, dx ? Math.abs(dx) - 46 : 280), size, 600);
+    const w = Math.max(...text.map(line => Diagram.textWidth(line, size, 600))) + 26, h = text.length * row + 12;
     // para o lado da linha: em cima dela, se for deitada; à direita, se for em pé
     const nx = Math.abs(dy) / long, ny = dx * dy > 0 ? -Math.abs(dx) / long : Math.abs(dx) / long * (dy ? 1 : -1);
     const away = Math.abs(nx) * w / 2 + Math.abs(ny) * h / 2 + 8;
@@ -530,22 +1059,40 @@ function tagsOf(scene, lines, at) {
     tags.push(best);
     penalty += best.cost;
   });
-  return {tags, penalty};
+  return {tags, penalty, size, row, tight};
+}
+
+// colunas vizinhas só de um lugar formam uma faixa do alto ao chão; em coluna dividida, a faixa abraça as peças
+function zonesOf(at) {
+  const all = [...at].map(([id, box]) => ({...box, place: placeOf(id)})).sort((a, b) => a.col - b.col || a.y - b.y), zones = [];
+  const whole = box => all.every(o => o.col !== box.col || o.place === box.place);
+  all.forEach((box, i) => {
+    const last = zones.at(-1), before = all[i - 1];
+    if (last && before.place === box.place && (before.col === box.col || (whole(before) && whole(box)))) last.boxes.push(box);
+    else zones.push({place: box.place, boxes: [box]});
+  });
+  return zones.filter(zone => zone.place).map(({place, boxes}) => {
+    const x = Math.min(...boxes.map(b => b.x - b.w / 2)) - 18, right = Math.max(...boxes.map(b => b.x + b.w / 2)) + 24;
+    const y = whole(boxes[0]) ? -46 : boxes[0].y - boxes[0].h / 2 - 40, floor = whole(boxes[0]) ? STAGE_H + 12 : boxes.at(-1).y + boxes.at(-1).h / 2 + 18;
+    return {place, x, y, w: right - x, h: floor - y};
+  });
 }
 
 // troca peças de lugar enquanto melhora, em cada grade possível, e fica com a melhor
 function compose(scene) {
   const arrows = scene.arrows.map(a => [scene.ids.indexOf(a.source), scene.ids.indexOf(a.target)]);
   const pairs = arrows.map(pair => pair.toSorted().join());
+  STAGE_H = (scene.bullets.length ? 410 : 482) - (zoned ? 68 : 0);
+  const places = scene.ids.map(placeOf);
   let best = null;
-  for (const {k, spots, uneven} of grids(scene.ids.length)) {
+  for (const {look, spots, uneven} of grids(scene.ids.length)) {
     const at = [...spots];
-    let lowest = strain(at, arrows);
+    let lowest = strain(at, arrows, places);
     for (let better = true; better;) {
       better = false;
       for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++) {
         [at[i], at[j]] = [at[j], at[i]];
-        const value = strain(at, arrows);
+        const value = strain(at, arrows, places);
         if (value < lowest - .001) { lowest = value; better = true; } else [at[i], at[j]] = [at[j], at[i]];
       }
     }
@@ -554,38 +1101,53 @@ function compose(scene) {
       const room = (at[from].col === at[to].col ? at[from].w : at[from].h) - 40;
       return lineOf(at[from], at[to], (same.indexOf(i) - (same.length - 1) / 2) * Math.min(38, room / Math.max(1, same.length - 1)));
     });
-    const {tags, penalty} = tagsOf(scene, lines, at), cost = lowest + uneven + penalty;
-    if (!best || cost < best.cost) best = {cost, k, lines, tags, at: new Map(scene.ids.map((id, i) => [id, at[i]]))};
+    // palavra mais larga que o vão entre as peças: a letra diminui, até 16
+    let labels = null;
+    for (let size = look.tall ? 23 : 20; !labels || (labels.tight && size >= 16); size--) labels = tagsOf(scene, lines, at, size);
+    const cost = lowest + uneven + labels.penalty;
+    if (!best || cost < best.cost) best = {cost, look, lines, labels, at: new Map(scene.ids.map((id, i) => [id, at[i]]))};
   }
+  best.zones = zoned ? zonesOf(best.at) : [];
   return best;
 }
 for (const scene of scenes) if (scene.staged) scene.plan = compose(scene);
 
-function card(id) {
-  const part = parts.get(id), [kind, color, icon] = KINDS[part.kind] ?? KINDS.service;
-  const g = svg("g", {class: "node", style: `--kind:${color}`}, $("nodes"));
-  svg("rect", {x: -W / 2, y: -H / 2, width: W, height: H, rx: 15}, g);
-  svg("circle", {cx: -W / 2 + 33, cy: 0, r: 22}, g);
-  svg("path", {class: "icon", d: icon, transform: `translate(${-W / 2 + 21} -12)`}, g);
+function card(id, {w, h, field, icon, name: big, under: small, tall, alone}) {
+  const part = parts.get(id), [kind, color, shape] = kindOf(part), x = -w / 2, y = -h / 2;
+  const g = svg("g", {class: `node${tall ? " tall" : ""}${part.kind === "external" ? " outside" : ""}`, style: `--kind:${color}`}, $("nodes"));
+  svg("rect", {class: "shade", x: x + 8, y: y + 8, width: w, height: h, rx: 5}, g);
+  svg("rect", {class: "body", x, y, width: w, height: h, rx: 5}, g);
+  svg("path", {class: "field", d: tall ? `M${x} ${y + field}V${y + 5}q0 -5 5 -5H${-x - 5}q5 0 5 5V${y + field}z` : `M${x + field} ${y}H${x + 5}q-5 0 -5 5V${-y - 5}q0 5 5 5H${x + field}z`}, g);
+  svg("path", {class: "icon", d: shape, transform: `translate(${(tall ? 0 : x + field / 2) - 12 * icon} ${(tall ? y + field / 2 : 0) - 12 * icon}) scale(${icon})`}, g);
+  svg("rect", {class: "edge", x, y, width: w, height: h, rx: 5}, g);
   // uma palavra mais larga que a peça seria partida no meio: diminui a letra
-  const longest = Math.max(...part.name.split(" ").map(word => Diagram.textWidth(word, 19.5, 650)));
-  const size = Math.max(14, Math.min(19.5, Math.floor(19.5 * (W - 80) / longest * 2) / 2));
-  const name = wrap(part.name, W - 78, size, 650, 3), under = wrap(part.group || kind, W - 78, 14, 500, name.length > 2 ? 1 : 2);
-  let y = -(name.length * 22 + under.length * 17) / 2 - 1;
-  for (const line of name) svg("text", {x: -W / 2 + 65, y: (y += 22) - 5, style: `font-size:${size}px`}, g).textContent = line;
-  for (const line of under) svg("text", {class: "group", x: -W / 2 + 65, y: (y += 17) - 2}, g).textContent = line;
+  const room = tall ? w - 30 : w - field - small * 1.5, longest = Math.max(...part.name.split(" ").map(word => Diagram.textWidth(word, big, 650)));
+  const size = Math.max(17, Math.min(big, Math.floor(big * room / longest * .97)));
+  // sozinha no palco, a peça também diz o que faz
+  const name = wrap(part.name, room, size, 650, 3), about = alone && part.responsibility;
+  const under = wrap(about || part.group || kind, room, small, 500, about ? 4 : name.length > 2 ? 1 : 2);
+  const left = tall ? 0 : x + field + small * .8;
+  let at = (tall ? field / 2 : 0) - (name.length * size * 1.14 + under.length * small * 1.28) / 2 - size * .14;
+  for (const line of name) svg("text", {x: left, y: at += size * 1.14, "font-size": size}, g).textContent = line;
+  for (const line of under) svg("text", {class: "group", x: left, y: (at += small * 1.28) + size * .08, "font-size": small}, g).textContent = line;
   return g;
 }
 
 /* ---------- reprodução ---------- */
 let time = 0, playing = false, speed = 1, last = null, current = -1, caption = -1;
-let cards = [], arrows = [], entries = [], lights = [], trail = [], words = [];
+let cards = [], zones = [], arrows = [], entries = [], moves = [], lights = [], trail = [], words = [];
 
 const ease = t => 1 - (1 - t) ** 3;
 // toda entrada é calculada do relógio: pausar congela, pular mostra o estado certo e a gravação sai igual
 const shown = (seconds, length = .45) => calm ? +(seconds >= 0) : ease(clamp01(seconds / length));
-function enter(node, seconds) {
+// com wait, o que ainda não foi dito já aparece apagado: o quadro nunca fica vazio
+function enter(node, seconds, wait) {
   const p = shown(seconds);
+  if (wait) {
+    node.classList.toggle("wait", seconds < 0);
+    if (!node.matches(".poster,td,.versus,.exchange")) node.style.opacity = .3 + .7 * p;
+    return;
+  }
   node.style.opacity = p;
   node.style.transform = p < 1 ? `translateY(${14 * (1 - p)}px)` : "";
 }
@@ -597,34 +1159,59 @@ function shrink(node, from, least, fits) {
   }
 }
 
+// letra grande vale mais que linha inteira, desde que poucas quebrem, e só em duas
+const airy = (rows, size) => {
+  const broken = rows.filter(row => row.offsetHeight > size * 2.4);
+  return size <= 22 || (broken.length <= Math.max(1, rows.length / 4) && broken.every(row => row.offsetHeight < size * 4));
+};
+// o que sobra de uma linha quebrada fica recuado, e a quebra cai depois de um sinal
+function codeLine(text, node) {
+  const [lead] = text.match(/^\s*/), depth = lead.replaceAll("\t", "    ").length + 2;
+  node.style.cssText = `padding-left:${depth}ch;text-indent:-${depth}ch`;
+  text.split(/(?<=[,;({[&|?/}])/).forEach((piece, i) => node.append(...(i ? [el("wbr")] : []), piece));
+}
+
 function show(index) {
   current = index;
   caption = -1;
   const scene = scenes[index], {code, panel, hero, staged} = scene;
-  $("chapter").textContent = `${scene.c + 1} · ${chapterName(scene.c)}`;
+  $("chapter").replaceChildren(el("b", scene.c + 1), chapterName(scene.c));
+  [...$("reel").children].forEach((step, i) => { step.className = i < scene.c ? "seen" : i === scene.c ? "now" : ""; });
   $("heading").textContent = scene.title;
-  shrink($("heading"), 34, 22, size => $("heading").offsetHeight < size * 2);
+  shrink($("heading"), 54, 34, size => $("heading").offsetHeight < size * 2);
+  $("stage").classList.toggle("full", hero || !scene.bullets.length);
+  $("stage").classList.toggle("backstage", !!code || BACKSTAGE.includes(panel?.type));
+  $("stage").classList.toggle("loud", panel?.type === "number");
+  showWords(scene);
   $("hero").classList.toggle("away", !hero);
   $("code").classList.toggle("away", !code && !panel);
-  $("code").classList.toggle("tall", panel?.type === "picture" && !scene.bullets.length);
   $("map").classList.toggle("away", !staged);
   $("editor").hidden = !code;
   $("panel").hidden = !panel;
-  for (const id of ["arrows", "labels", "nodes", "bullets", "path", "panel", "lines"]) $(id).replaceChildren();
+  // a peça de que a cena trata fica ao lado do capítulo; o caminho com setas, sobre o painel
+  if (scene.arrows.length) $("code").prepend($("path")); else $("line").append($("path"));
+  for (const id of ["zones", "arrows", "labels", "nodes", "bullets", "path", "panel", "lines"]) $(id).replaceChildren();
   cards = [];
+  zones = [];
   arrows = [];
   trail = [];
   lights = [];
-  const box = hero ? $("hero").querySelector("div") : $("bullets");
-  box.replaceChildren(...scene.bullets.map(text => el("span", text)));
-  entries = [...box.children].map((node, i) => ({node, at: scene.bulletAt[i]}));
+  moves = [];
+  const box = hero ? $("hero").querySelector(".posters") : $("bullets");
+  const posters = hero ? scene.bullets.map((text, i, all) => poster(all.length > 1 ? i + 1 : "", text)) : [];
+  box.replaceChildren(...hero ? posters.map(p => p.box) : scene.bullets.map(text => el("span", text)));
+  // os cartões já preenchem o quadro, em cinza; cada um ganha cor com a fala
+  entries = hero ? posters.map((p, i) => ({node: p.box, at: scene.bulletAt[i], wait: true}))
+    : [...box.children].map((node, i) => ({node, at: scene.bulletAt[i]}));
 
   if (hero) {
-    const name = $("hero").querySelector("h3");
-    name.hidden = index > 0 && scene.bullets.length > 0;
+    const name = $("hero").querySelector("h3"), count = scene.bullets.length;
+    name.hidden = index > 0 && count > 0;
+    $("hero").classList.toggle("named", !name.hidden && count > 0);
     name.textContent = board.name;
     entries.push({node: name, at: .1});
-    shrink(box, 27, 16, () => $("hero").scrollHeight <= $("hero").clientHeight);
+    shrink(name, count ? 120 : 250, 40, () => name.scrollWidth <= name.clientWidth);
+    fitPosters(box, scene.bullets, [150, 104, 80][count - 1] ?? 60, 30);
   } else if (staged) {
     showStage(scene, index && scenes[index - 1].staged ? scenes[index - 1].plan : null);
   } else {
@@ -632,10 +1219,18 @@ function show(index) {
     const steps = scene.arrows.length
       ? scene.arrows.map((a, i) => ({text: `${parts.get(a.source).name} → ${parts.get(a.target).name}: ${a.label}`, at: scene.arrowAt[i]}))
       : scene.ids.map(id => ({text: parts.get(id).name, at: scene.cues ? 0 : scene.nodeAt.get(id)}));
-    trail = steps.map(step => ({node: el("span", step.text, $("path")), at: step.at}));
+    trail = steps.map((step, i) => {
+      const node = el("span", undefined, $("path")), part = !scene.arrows.length && parts.get(scene.ids[i]);
+      if (part) {
+        const [, color, shape] = kindOf(part);
+        svg("path", {d: shape}, svg("svg", {viewBox: "0 0 24 24", style: `--kind:${color}`, "aria-hidden": "true"}, node));
+      }
+      node.append(step.text);
+      return {node, at: step.at};
+    });
     // não coube numa linha: mostra só o passo atual
     $("path").classList.remove("one");
-    $("path").classList.toggle("one", !scene.cues && $("path").offsetHeight > 44);
+    $("path").classList.toggle("one", scene.arrows.length ? !scene.cues && $("path").offsetHeight > 50 : $("path").scrollWidth > $("path").clientWidth);
     trail[0]?.node.classList.add("on", "now");
     if (panel) showPanel(scene);
     else showCode(scene);
@@ -643,20 +1238,34 @@ function show(index) {
   if (scene.cues) lights.push(...lightsOf(scene.cues.bullets, [...box.children].map(node => [node])));
 }
 
+const BACKSTAGE = ["terminal", "tree", "diff"];
 function showStage(scene, before) {
   const {plan} = scene;
+  // a faixa que já estava em cena estica até o tamanho novo
+  zones = plan.zones.map((zone, i) => {
+    const g = svg("g", {class: `zone${zone.place === "external" ? " far" : ""}`}, $("zones")), name = PLACES[zone.place];
+    return {to: zone, from: before?.zones.find((old, j) => old.place === zone.place && !plan.zones.slice(0, i).some(z => z.place === zone.place && j === 0)), g,
+      box: svg("rect", {rx: 5}, g), tab: svg("path", {d: `M0 0h${Diagram.textWidth(name, 22, 700) * .8 + 26}v31h${-Diagram.textWidth(name, 22, 700) * .8 - 26}z`}, g),
+      name: Object.assign(svg("text", {}, g), {textContent: name})};
+  });
   // as que saem de cena ficam só o instante de sumir
-  for (const id of before?.at.keys() ?? []) if (!plan.at.has(id)) cards.push({id, g: card(id), from: before.at.get(id), k: before.k});
-  for (const id of scene.ids) cards.push({id, g: card(id), at: scene.nodeAt.get(id), to: plan.at.get(id), from: before?.at.get(id), k: before?.k});
+  for (const id of before?.at.keys() ?? []) if (!plan.at.has(id)) cards.push({id, g: card(id, before.look), from: before.at.get(id)});
+  for (const id of scene.ids) cards.push({id, g: card(id, plan.look), at: scene.nodeAt.get(id), to: plan.at.get(id), from: before?.at.get(id)});
+  const {size, row, tags} = plan.labels;
   arrows = plan.lines.map((line, i) => {
-    const g = svg("g", {}, $("arrows")), tag = svg("g", {class: "label"}, $("labels")), {x, y, w, h, text} = plan.tags[i];
+    const g = svg("g", {}, $("arrows")), tag = svg("g", {class: "label"}, $("labels")), {x, y, w, h, text} = tags[i];
     const wire = svg("path", {class: "wire", pathLength: 1, d: `M${line.x1} ${line.y1}L${line.x2} ${line.y2}`}, g);
     const angle = Math.atan2(line.y2 - line.y1, line.x2 - line.x1) * 180 / Math.PI;
-    const head = svg("path", {class: "head", d: "M-13 -8.5L3 0L-13 8.5z", transform: `translate(${line.x2} ${line.y2}) rotate(${angle})`}, g);
-    const packets = [0, 1].map(() => svg("circle", {class: "packet", r: 5}, g));
-    svg("rect", {x: x - w / 2, y: y - h / 2, width: w, height: h, rx: 12}, tag);
-    text.forEach((row, n) => { svg("text", {x, y: y - h / 2 + 20 + n * 21}, tag).textContent = row; });
-    return {g, tag, wire, head, packets, line, ends: [scene.arrows[i].source, scene.arrows[i].target], at: scene.arrowAt[i]};
+    const head = svg("path", {class: "head", d: "M-13 -8.5L3 0L-13 8.5z", transform: `translate(${line.x2} ${line.y2}) rotate(${angle}) scale(1.35)`}, g);
+    const packets = [0, 1].map(() => svg("circle", {class: "packet", r: 9}, g));
+    svg("rect", {x: x - w / 2, y: y - h / 2, width: w, height: h, rx: 4}, tag);
+    text.forEach((words, n) => { svg("text", {x, y: y - h / 2 + 6 + row * (n + .77), "font-size": size}, tag).textContent = words; });
+    // a ordem da história, quando há mais de uma seta
+    if (plan.lines.length > 1) {
+      svg("circle", {class: "count", cx: x - w / 2 - 7, cy: y - h / 2, r: 15}, tag);
+      svg("text", {class: "digit", x: x - w / 2 - 7, y: y - h / 2 + 7}, tag).textContent = i + 1;
+    }
+    return {g, tag, spot: tags[i], wire, head, packets, line, ends: [scene.arrows[i].source, scene.arrows[i].target], at: scene.arrowAt[i]};
   });
 }
 
@@ -678,36 +1287,121 @@ function turns(scene, groups, at, texts) {
 
 function showCode(scene) {
   const {code} = scene, lines = $("lines");
-  $("file").textContent = code.path;
+  $("file").replaceChildren(el("span", code.path));
   lines.style.setProperty("--digits", String(code.start_line + code.lines.length).length);
+  // o recuo comum só empurraria o código para fora
+  const indent = Math.min(...code.lines.filter(text => text.trim()).map(text => text.search(/\S/)));
   const rows = code.lines.map((text, i) => {
     const row = el("div", undefined, lines);
     el("b", code.start_line + i, row);
-    el("span", text || " ", row);
+    codeLine(text.slice(indent) || " ", el("span", undefined, row));
     return row;
   });
-  shrink(lines, 26, 14, size => lines.scrollHeight <= lines.clientHeight && (size <= 16 || rows.every(row => row.offsetHeight < size * 2.4)));
-  // com linhas em foco, o trecho entra logo e elas acendem com a fala; sem foco, as linhas vão entrando
+  // o que cada linha em foco faz, na ordem de focus
   const hot = (code.focus ?? []).map(n => rows[n - code.start_line]).filter(Boolean);
+  const notes = hot.map((row, i) => {
+    if (!code.notes?.[i]) return null;
+    const node = el("div");
+    node.className = "gloss";
+    el("em", code.notes[i], node);
+    return node;
+  });
+  for (const row of hot) row.className = "focus";
+  // letra grande vale mais que o trecho inteiro à vista: o que não cabe rola com a fala
+  const settle = () => notes.forEach((node, i) => {
+    if (!node) return;
+    // ao lado do código, se couber na mesma linha; senão, embaixo dela
+    const row = hot[i];
+    node.classList.add("beside");
+    row.append(node);
+    if (row.offsetHeight > parseFloat(lines.style.fontSize) * 1.6 || row.scrollWidth > row.clientWidth) { node.classList.remove("beside"); row.after(node); }
+  });
+  const whole = () => lines.scrollHeight <= lines.clientHeight;
+  // primeiro, a maior letra em que tudo cabe, mesmo com linhas em duas; senão, a maior com poucas quebradas
+  const folds = size => rows.every(row => row.offsetHeight < size * 3.4) && rows.filter(row => row.offsetHeight > size * 2.4).length <= rows.length / 2;
+  lines.style.lineHeight = "";
+  shrink(lines, 46, 25, size => { notes.forEach(node => node?.remove()); if (!folds(size)) return false; settle(); return whole(); });
+  if (!whole()) {
+    shrink(lines, 36, 20, size => { notes.forEach(node => node?.remove()); return airy(rows, size); });
+    const large = parseInt(lines.style.fontSize);
+    settle();
+    shrink(lines, large, Math.min(large, 25), () => { settle(); return whole(); });
+  }
+  // o que sobra de altura vai para o espaço entre as linhas
+  for (let height = 1.9; whole() && height > 1.45; height -= .05) {
+    lines.style.lineHeight = height;
+    if (whole()) break;
+    lines.style.lineHeight = "";
+  }
+  // com linhas em foco, o trecho entra logo e elas acendem com a fala; sem foco, as linhas vão entrando
   const pace = hot.length ? .03 : spread(scene) / Math.max(1, rows.length - 1);
   entries.push({node: $("editor"), at: .05}, ...rows.map((node, i) => ({node, at: .15 + i * pace})));
-  for (const row of hot) row.className = "focus";
-  const texts = hot.map(row => row.lastChild.textContent);
-  const groups = hot.map(row => [row]);
+  const texts = hot.map(row => row.querySelector("span").textContent);
+  const groups = hot.map((row, i) => notes[i] ? [row, notes[i]] : [row]);
   lights = scene.cues ? lightsOf(scene.cues.screen, groups) : turns(scene, groups, cues(scene, texts), texts);
+  // a explicação só aparece na vez dela, e a que fica embaixo abre o próprio espaço
+  notes.forEach((node, i) => {
+    if (!node) return;
+    const at = lights.find(light => light.nodes.includes(node))?.at ?? 0, high = node.classList.contains("beside") ? 0 : node.offsetHeight;
+    moves.push(elapsed => {
+      const p = shown(elapsed - at);
+      node.style.opacity = p;
+      if (high) node.style.height = `${high * p}px`;
+      else node.style.transform = p < 1 ? `translateX(${30 * (1 - p)}px)` : "";
+    });
+  });
+  if (!whole()) {
+    // a câmera desce até a linha de que a fala trata
+    lines.classList.add("rolls");
+    const spot = light => { const row = light?.nodes[0]; return row ? row.offsetTop - lines.offsetTop + row.offsetHeight / 2 - lines.clientHeight * .45 : 0; };
+    moves.push(elapsed => {
+      const n = lights.findLastIndex(light => elapsed >= light.at - .25), t = n < 0 || calm ? 1 : glide(clamp01((elapsed - lights[n].at + .25) / .9));
+      const from = Math.max(0, spot(lights[n - 1])), to = Math.max(0, spot(lights[n]));
+      lines.scrollTop = from + (to - from) * t;
+    });
+  } else lines.classList.remove("rolls");
 }
 
+// centrado, o texto que não cabe sai por cima e por baixo sem que a página acuse: mede o respiro dos dois lados
+const roomy = box => box.firstElementChild.offsetTop - box.offsetTop >= 28 && box.offsetTop + box.offsetHeight - box.lastElementChild.offsetTop - box.lastElementChild.offsetHeight >= 28;
+// a ordem da cena entre as que têm a mesma composição: serve para não repetir a de antes
+const turnOf = (scene, alike) => scenes.filter(alike).indexOf(scene);
+
 function showPanel(scene) {
-  const {panel} = scene, {boxes, items, size} = PANELS[panel.type](panel, !!scene.cues);
+  const {panel} = scene, {boxes, items, size, play} = PANELS[panel.type](panel, !!scene.cues, scene);
   $("panel").replaceChildren(...boxes);
-  shrink($("panel"), size, 14, now => boxes.every(box => box.offsetHeight <= $("panel").clientHeight && box.scrollWidth <= box.clientWidth)
-    && (now <= 16 || [...$("panel").querySelectorAll("pre div")].every(row => row.offsetHeight < now * 2.4)));
+  if (play) {
+    const at = scene.cues ? firstAt(scene.cues.screen, items.length) : cues(scene, items.map(item => item.text));
+    entries.push({node: boxes[0], at: -.1});
+    moves = play(at);
+    // marca a mais, sem nada para acender, não pode parar a cena
+    lights = scene.cues ? lightsOf(scene.cues.screen, items.map(item => item.nodes)).map(light => ({...light, nodes: light.nodes ?? []})) : turns(scene, items.map(item => item.nodes), at, items.map(item => item.text));
+    return;
+  }
+  if (panel.type === "steps") fitPosters($("panel").firstChild, panel.items.map(item => item.title), size, 24);
+  else shrink($("panel"), size, 15, now => [...boxes, ...$("panel").querySelectorAll(".entry>div,.change .card-of,.versus,.versus>div")].every(box => box.scrollHeight <= box.clientHeight + 1 && box.offsetHeight <= $("panel").clientHeight && box.scrollWidth <= box.clientWidth)
+    && [...$("panel").querySelectorAll(".entry>div")].every(roomy)
+    && (boxes[0].matches(".few") || airy([...$("panel").querySelectorAll("pre div")], now)));
+  // linha sem espaço que nem na menor letra coube
+  for (const box of boxes) if (box.scrollWidth > box.clientWidth) box.classList.add("split");
   const at = scene.cues ? firstAt(scene.cues.screen, items.length) : cues(scene, items.map(item => item.text), !items[0]?.wait);
   // terminal e árvore não têm cabeçalho próprio: sem a primeira linha, a janela fica vazia
+  // o passo da vez cresce e os outros cedem lugar
+  if (panel.type === "steps" && $("panel").firstChild.matches(".rows")) moves.push(elapsed => {
+    const sizes = items.map(({nodes: [node]}) => {
+      const grow = Math.max(0, ...lights.filter(light => light.nodes.includes(node)).map(({at, until}) => shown(elapsed - at, .5) * (1 - shown(elapsed - until, .5))));
+      node.firstChild.style.fontSize = `${84 + 66 * grow}px`;
+      node.lastChild.style.scale = 1 + .12 * grow;
+      return `minmax(0,${1 + grow}fr)`;
+    });
+    $("panel").firstChild.style.gridTemplateRows = sizes.join(" ");
+  });
+  if (panel.type === "terminal") moves.push(...typing(items, at));
+  if (panel.type === "picture") moves.push(approach(boxes[0], scene.duration));
   const enters = ["terminal", "tree"].includes(panel.type) ? at.map((time, i) => i ? time : Math.min(time, .4)) : at;
   const late = new Set(items.flatMap(item => item.nodes));
   entries.push(...boxes.filter(box => !late.has(box)).map(node => ({node, at: .05})),
-    ...items.flatMap((item, i) => item.nodes.map(node => ({node, at: enters[i]}))));
+    ...items.flatMap((item, i) => item.nodes.map(node => ({node, at: enters[i], wait: true}))));
   lights = scene.cues ? lightsOf(scene.cues.screen, items.map(item => [...item.nodes, ...(item.box ? [item.box] : [])]))
     : turns(scene, items.map(item => item.nodes), at, items.map(item => item.text));
 }
@@ -717,7 +1411,6 @@ function frame(title, badge, bad) {
   const box = el("div"), head = el("header", undefined, box);
   box.className = "card-of";
   if (badge) el("b", badge, head).className = bad ? "bad" : "";
-  else for (let i = 0; i < 3; i++) el("i", undefined, head);
   el("span", title, head);
   return box;
 }
@@ -730,27 +1423,536 @@ function typed(lines, box) {
     return {text, nodes: [node]};
   });
 }
+// cartão numerado: o número sempre à vista, o texto dentro de body
+function poster(number, title, detail) {
+  const box = el("div");
+  box.className = "poster";
+  if (number) el("b", number, box);
+  const body = el("div", undefined, box);
+  el("strong", title, body);
+  if (detail) el("p", detail, body);
+  return {box, body};
+}
+// a maior letra em que nenhuma palavra é partida e nenhum texto sai do cartão
+function fitPosters(box, titles, from, least) {
+  const longest = Math.max(1, ...titles.join(" ").split(/\s+/).map(word => word.length)), first = box.querySelector(".poster>div strong");
+  if (first) shrink(box, Math.max(least, Math.min(from, Math.floor(first.clientWidth / longest / .47))), least, () => [...box.querySelectorAll(".poster>div")].every(body => body.offsetTop >= 0 && body.offsetTop + body.offsetHeight <= body.parentElement.clientHeight - 14));
+}
+/* ---------- a tela do produto: uma ilustração, montada em 12 colunas por 8 linhas ---------- */
+const SKETCH = {
+  tools: ["M5 3l5 16 3-6 6-3z", "M4 5h16v14H4z", "M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16", "M12 3l9 9-9 9-9-9z", "M4 20L20 4M11 4h9v9", "M5 5h14M12 5v15"],
+  menu: ["M4 6h16M4 12h16M4 18h16"],
+  pointer: "M2 2L2 27L9 21L14 32L19 30L14 19L23 18Z",
+};
+// cada pessoa tem a mesma cor em todas as cenas
+const PEOPLE = ["#d2600a", "#0b7f86", "#8a3cc2", "#3b8527"];
+const crowd = [...new Set(scenes.flatMap(scene => scene.panel?.type === "mock" ? scene.panel.screens.map(screen => screen.who) : []))].filter(Boolean);
+const colorOf = name => PEOPLE[Math.max(0, crowd.indexOf(name)) % PEOPLE.length];
+// no avatar vem "Beto" ou só "B": a cor é a da mesma pessoa
+const faceOf = text => crowd.find(name => name === text) ?? crowd.find(name => name[0] === text[0]) ?? "";
+const DRAG = .95;
+const glide = t => t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+
+function person(name, color, parent) {
+  const node = el("div", undefined, parent);
+  node.className = "who";
+  node.style.setProperty("--by", color);
+  el("b", [...name][0].toUpperCase(), node);
+  node.append(name);
+}
+const lines = (parent, widths) => widths.forEach(width => { el("s", undefined, parent).style.width = `${width}%`; });
+function drawing(paths, parent) {
+  for (const d of paths) svg("path", {d}, svg("svg", {viewBox: "0 0 24 24"}, parent));
+}
+// o que cada forma tem dentro
+const SHAPES = {
+  text(skin, {text, h}) {
+    if (!text) { skin.classList.add("blank"); return lines(skin, h > 1 ? [92, 78, 54] : [80]); }
+    el("span", text, skin);
+    skin.classList.toggle("title", h > 1);
+  },
+  button(skin, {text}) { text ? el("span", text, skin) : lines(skin, [50]); },
+  input(skin, {text = ""}) {
+    const word = el("span", undefined, skin);
+    el("span", text, word);
+    el("span", "", word).className = "rest";
+    el("i", undefined, skin).className = "caret";
+  },
+  box(skin, {text}) {
+    if (text) el("span", text, skin);
+    for (const [side, end] of [["left", "top"], ["right", "top"], ["left", "bottom"], ["right", "bottom"]]) el("i", undefined, skin).style.cssText = `${side}:-8px;${end}:-8px`;
+  },
+  card(skin, {text, h}) {
+    if (text) el("span", text, skin);
+    lines(skin, (text ? [90, 70, 50, 80] : [60, 90, 75, 85]).slice(0, Math.max(+!text, Math.round(h * 1.2) - 1)));
+  },
+  list(skin, {text = "", h}) {
+    const items = text.split(/\s*[|;,]\s*/).filter(Boolean), count = Math.max(items.length, Math.min(6, Math.max(1, Math.round(h * .85))));
+    for (let i = 0; i < count; i++) {
+      const row = el("div", undefined, skin);
+      el("u", undefined, row);
+      items[i] ? el("span", items[i], row) : lines(row, [[68, 52, 74, 46][i % 4]]);
+    }
+  },
+  alert(skin, {text}) { el("b", "!", skin); text ? el("span", text, skin) : lines(skin, [70]); },
+  avatar(skin, {text = "", w}) {
+    if (text) skin.style.setProperty("--by", colorOf(faceOf(text)));
+    el("b", text.split(/\s+/).slice(0, 2).map(word => [...word][0] ?? "").join("").toUpperCase(), skin);
+    if (text.length > 2 && w > 2) el("span", text, skin);
+  },
+  toggle(skin, {text, until}) {
+    if (text) el("span", text, skin);
+    el("u", undefined, skin);
+    // a que sai para outra entrar no lugar está desligada
+    skin.classList.toggle("on", !until);
+  },
+  image(skin, {text}) {
+    const picture = svg("svg", {viewBox: "0 0 120 80", preserveAspectRatio: "xMidYMid slice"}, skin);
+    svg("circle", {cx: 92, cy: 20, r: 9, fill: "#ffc629"}, picture);
+    svg("path", {d: "M0 80V62L34 28L62 58L80 42L120 74V80Z", fill: "#7fae8b"}, picture);
+    svg("path", {d: "M0 80V72L34 50L70 80Z", fill: "#4d8260"}, picture);
+    if (text) el("span", text, skin);
+  },
+  bar(skin, {text, w, h}) {
+    skin.classList.add(text ? "named" : "tools", ...(h > w ? ["tall"] : []));
+    if (text) el("span", text, skin);
+    drawing(text ? SKETCH.menu : SKETCH.tools, skin);
+  },
+  grid(skin, {text = ""}, id) {
+    // 20 e 40 precisam parecer 20 e 40: a casa segue o número
+    const size = Math.max(9, Math.min(110, (parseFloat(text) || 24) * 1.25)), sheet = svg("svg", {}, skin);
+    const pattern = svg("pattern", {id, width: size, height: size, patternUnits: "userSpaceOnUse"}, svg("defs", {}, sheet));
+    svg("path", {d: `M${size} 0H0V${size}`, fill: "none", stroke: "#8fa9b8", "stroke-width": 1.6}, pattern);
+    svg("rect", {width: "100%", height: "100%", fill: `url(#${id})`}, sheet);
+    if (text) el("span", text, skin);
+  },
+};
+
+// as cores que uma caixa ou cartão pode ter
+const TONED = ["box", "card"];
+const TONES = {white: "#fff", blue: "#a6ccfa", yellow: "#ffdd75", red: "#f6aea8", green: "#afdeb7"};
+const toneOf = block => TONES[block.tone] ?? TONES.white;
+
+// todo texto aparece inteiro: menor, sem os traços de enfeite, mais alto, mais largo e, por fim, menor ainda
+function fitWords(thing, things, bottom, place) {
+  const {block, skin, node, n} = thing, words = [...skin.querySelectorAll(":scope>span,:scope>div>span")];
+  if (!words.length || block.shape === "grid") return;
+  const fits = () => skin.scrollHeight <= skin.clientHeight + 1 && skin.scrollWidth <= skin.clientWidth + 1 && words.every(word => word.scrollWidth <= word.clientWidth + 1 && word.offsetTop >= -1 && word.offsetTop + word.offsetHeight <= word.offsetParent.clientHeight + 2);
+  const from = skin.classList.contains("title") ? Math.min(64, Math.round(skin.clientHeight * .8)) : {box: 50, button: 32}[block.shape] ?? 36;
+  shrink(skin, from, 20, fits);
+  if (fits()) return;
+  for (const mark of skin.querySelectorAll(":scope>s")) mark.remove();
+  // o espaço livre vai até o vizinho que está na tela ao mesmo tempo
+  const near = things.filter(o => o !== thing && o.n === n && o.block.shape !== "grid" && Math.max(o.step, thing.step) < Math.min(o.until || Infinity, thing.until || Infinity)).map(o => o.block);
+  const apart = (a, b, at, size) => a[at] >= b[at] + b[size] || b[at] >= a[at] + a[size];
+  const free = (at, size, across, wide, end) => Math.min(end, ...near.filter(o => o[at] >= block[at] + block[size] && !apart(o, block, across, wide)).map(o => o[at])) - block[at];
+  const taller = {h: Math.max(block.h, Math.min(block.h + 1.5, free("y", "h", "x", "w", bottom - .2)))}, wider = {...taller, w: Math.max(block.w, free("x", "w", "y", "h", 11.8))};
+  for (const grown of [{}, taller, wider]) {
+    thing.grown = grown;
+    place(node, {...block, ...grown}, n);
+    shrink(skin, from, 18, fits);
+    if (fits()) return;
+  }
+  skin.classList.add("crammed");
+  shrink(skin, 17, 11, fits);
+}
+
+// peça que sai na mesma marca em que entra outra igual é a mesma: ela anda ou muda de cor. Devolve nova -> antiga
+function successors(things) {
+  const was = new Map();
+  for (const alike of [(a, b) => (a.text ?? "") === (b.text ?? ""), (a, b) => Math.abs(a.w - b.w) < 2 && Math.abs(a.h - b.h) < 2]) {
+    for (const thing of things) {
+      const old = thing.step && !was.has(thing) && things.find(o => o.n === thing.n && o.until === thing.step && o.block.shape === thing.block.shape && alike(o.block, thing.block) && ![...was.values()].includes(o));
+      if (old) was.set(thing, old);
+    }
+  }
+  return was;
+}
+
+// reparte uma medida entre as casas: as vazias encolhem até o respiro, as usadas crescem até cap.
+// O que sobra vai para as vazias (stretch) ou fica de fora, e a janela encolhe. Devolve onde cada casa começa
+function tracks(used, size, {bar = 0, pad, gap, cap, stretch}) {
+  const n = used.length, first = bar ? 1 : 0, cells = used.map(() => 0), empty = [];
+  for (let i = first; i < n; i++) if (!used[i]) {
+    let end = i;
+    while (end < n && !used[end]) end++;
+    for (let k = i; k < end; k++) { cells[k] = ((i === first && !bar) || end === n ? 0 : gap) / (end - i); empty.push(k); }
+    i = end;
+  }
+  const begin = bar ? 0 : pad;
+  if (bar) cells[0] = bar + (used[1] ? pad : 0);
+  const full = used.map((_, i) => i).filter(i => i >= first && used[i]), room = size - begin - pad - cells.reduce((sum, cell) => sum + cell, 0);
+  const unit = full.length ? Math.min(cap, room / full.length) : 0, spare = room - unit * full.length;
+  for (const i of full) cells[i] = unit;
+  if (stretch) for (const i of empty.length ? empty : full) cells[i] += spare / (empty.length || full.length);
+  const at = [begin];
+  for (const cell of cells) at.push(at.at(-1) + cell);
+  return {at, total: at[n] + pad};
+}
+// medida em casas (com fração) -> pixels; além da última casa, segue no passo dela
+function along(at, v) {
+  const i = Math.max(0, Math.min(at.length - 2, Math.floor(v)));
+  return at[i] + (at[i + 1] - at[i]) * (v - i);
+}
+// a etiqueta do cursor vira para dentro quando não cabe à direita ou embaixo
+const tagSide = (x, y, w, h, W, H) => ({flip: x + 26 + w > W, rise: y + 35 + h > H});
+const isAddress = title => /^\S*[./:]\S*$/.test(title);
+// quadro de desenho (barra de ferramentas ou malha) ou sistema com páginas
+const isCanvas = screen => screen.blocks.some(block => block.shape === "grid" || (block.shape === "bar" && !block.text && block.w > block.h));
+
+function drawMock(p, marked, scene) {
+  const box = el("div"), row = el("div", undefined, box), foot = el("footer", undefined, box);
+  box.className = "mock";
+  row.className = "screens";
+  // telefone sozinho deixa espaço ao lado: a nota fica grande, junto dele
+  const alone = p.screens.length === 1 && p.screens[0], beside = alone && alone.kind === "phone" && (p.note || alone.who);
+  // janela sozinha: ora de lado a lado, ora com a pessoa à esquerda, ora à direita
+  const side = alone && !beside && alone.who ? turnOf(scene, s => s.panel?.type === "mock" && s.panel.screens.length === 1 && s.panel.screens[0].kind !== "phone") % 3 : 0;
+  if (beside || side) {
+    const tell = el("div", undefined, row);
+    tell.className = `tell${side ? " slim" : ""}${side === 2 ? " last" : ""}`;
+    if (alone.who) person(alone.who, colorOf(alone.who), tell);
+    if (p.note && !side) el("p", p.note, tell);
+  }
+  if (p.note && !beside) el("span", p.note, foot);
+  el("i", "ilustração", foot);
+  // ao lado da pessoa, o aviso fica embaixo dela
+  if (!foot.firstChild.matches("span") && (side || p.screens.some(screen => screen.who)) && !beside) foot.className = `spare${side ? " low" : ""}${side === 1 ? " left" : ""}`;
+
+  // sistema sem cabeçalho ganha um, com o nome que a tela já tem
+  const canvas = p.screens.some(isCanvas), topped = blocks => blocks.some(block => block.y === 0 && block.shape !== "cursor");
+  const screens = p.screens.map(screen => canvas || screen.kind === "phone" || isAddress(screen.title) || p.screens.some(s => topped(s.blocks)) ? screen
+    : {...screen, blocks: [{shape: "bar", text: screen.title, x: 0, y: 0, w: 12, h: 1}, ...screen.blocks]});
+  // as casas usadas valem para as duas telas: o que é igual nelas fica no mesmo lugar
+  const solid = screens.flatMap(screen => screen.blocks).filter(({shape, w, h}) => !["grid", "cursor"].includes(shape) && !(shape === "bar" && (w === 12 || h > 6)));
+  const covers = (count, at, size, list) => Array.from({length: count}, (_, i) => list.some(block => block[at] <= i && block[at] + block[size] > i));
+  const BAR = 52, topBar = screens.some(screen => screen.blocks.some(b => b.shape === "bar" && b.y === 0 && b.h === 1));
+  const isTop = block => topBar && block.shape === "bar" && block.y === 0 && block.h === 1;
+  const isFlush = block => block.shape === "grid" || (block.shape === "bar" && (block.w === 12 || block.h > 6));
+  const frames = [];
+  const place = (node, block, n) => {
+    const {at, down, wide, high} = frames[n], {x, y, w, h} = block, flush = isFlush(block);
+    // a barra de ferramentas fica no meio da janela
+    const across = isTop(block) && !block.text, left = across || (flush && !x) ? 0 : along(at, x), right = across || (flush && x + w === 12) ? wide : along(at, x + w);
+    const top = isTop(block) ? 0 : flush && topBar && y === 1 ? BAR : flush && !y ? 0 : along(down, y), bottom = isTop(block) ? BAR : flush && y + h >= 8 ? high : along(down, y + h);
+    node.style.cssText = `left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px`;
+  };
+  const things = [], pointers = [], names = [];
+  screens.forEach((screen, n) => {
+    const device = el("div", undefined, row), named = p.screens.some(s => s.who) && !beside && !side;
+    device.className = `device ${screen.kind}`;
+    device.style.setProperty("--by", colorOf(screen.who));
+    if (screen.who && named) person(screen.who, colorOf(screen.who), device);
+    else if (named) el("div", undefined, device).className = "who";
+    const shell = el("div", undefined, device), head = el("header", undefined, shell), surface = el("div", undefined, shell);
+    shell.className = "shell";
+    head.className = isAddress(screen.title) ? "" : "tabbed";
+    surface.className = `surface ${canvas ? "canvas" : "app"}`;
+    frames.push({shell, surface});
+    if (!canvas) frames[n].sheet = Object.assign(el("div", undefined, surface), {className: "sheet"});
+    for (let i = 0; i < 3; i++) el("u", undefined, head);
+    names.push(el("span", screen.title, head));
+    screen.blocks.forEach((block, i) => {
+      if (block.shape === "cursor" || !SHAPES[block.shape]) return;
+      const node = el("div", undefined, surface), skin = el("div", undefined, node);
+      node.className = `thing of-${block.shape}${isFlush(block) ? " flush" : ""}`;
+      skin.className = "skin";
+      SHAPES[block.shape](skin, block, `malha-${n}-${i}`);
+      if (TONED.includes(block.shape)) skin.style.background = toneOf(block);
+      things.push({block, node, skin, n, step: block.step ?? 0, until: block.until ?? 0});
+    });
+    const stops = screen.blocks.filter(block => block.shape === "cursor").map(block => ({...block, step: block.step ?? 0, until: block.until ?? 0})).sort((a, b) => a.step - b.step);
+    if (!stops.length) return;
+    const node = el("div", undefined, surface), name = stops.find(stop => stop.text)?.text || (p.screens.length > 1 && screen.who);
+    node.className = "pointer";
+    const ring = el("i", undefined, node);
+    svg("path", {d: SKETCH.pointer}, svg("svg", {viewBox: "0 0 26 34"}, node));
+    if (name) el("span", name, node);
+    pointers.push({node, ring, stops, n, tag: name && node.lastChild});
+  });
+
+  const count = Math.max(0, ...[...things, ...pointers.flatMap(pointer => pointer.stops)].flatMap(({step, until}) => [step, until]));
+  const items = Array.from({length: count}, (_, i) => {
+    const mine = things.filter(thing => thing.step === i + 1);
+    return {text: mine.map(thing => thing.block.text ?? "").join(" "), nodes: mine.map(thing => thing.node)};
+  });
+
+  // depois de posto na página: ajusta a letra e devolve o que muda a cada instante
+  const play = at => {
+    for (const name of names) shrink(name, 18, 13, () => name.scrollWidth <= name.clientWidth);
+    const rows = covers(8, "y", "h", solid.filter(block => !isTop(block))), cols = covers(12, "x", "w", solid.filter(block => !isTop(block)));
+    const spread = (size, stretch) => tracks(rows, size, {bar: topBar ? BAR : 0, pad: 26, gap: canvas ? 30 : 20, cap: canvas ? 82 : 76, stretch});
+    for (const frame of frames) {
+      const own = frame.surface.clientHeight, fair = spread(own, canvas);
+      // janela baixa demais parece uma tira
+      const grid = fair.total < own * .66 ? spread(own * .66, true) : fair;
+      frame.down = grid.at;
+      frame.high = frame.shell.closest(".phone") ? own : Math.min(own, grid.total);
+      if (frame.high < own) frame.shell.style.height = `${frame.shell.offsetHeight - own + frame.high}px`;
+      frame.wide = frame.surface.clientWidth;
+      frame.at = tracks(cols, frame.wide, {pad: 26, gap: canvas ? 40 : 26, cap: canvas ? frame.wide * .095 : 999, stretch: true}).at;
+      if (frame.sheet) frame.sheet.style.cssText = `left:12px;right:12px;bottom:12px;top:${(topBar ? BAR : 0) + 12}px`;
+    }
+    for (const thing of things) {
+      place(thing.node, thing.block, thing.n);
+      if (thing.block.shape === "bar" && thing.block.h > 6) frames[thing.n].sheet?.remove();
+    }
+    for (const thing of things) fitWords(thing, things, Math.min(8, Math.max(...solid.map(b => b.y + b.h)) + .4), place);
+    // peças iguais em forma e tamanho têm a mesma letra
+    for (const thing of things) if (["box", "button", "input", "card"].includes(thing.block.shape)) {
+      const alike = things.filter(o => ["shape", "w", "h"].every(key => o.block[key] === thing.block[key]) && !o.grown && !thing.grown && o.skin.style.fontSize);
+      const size = Math.min(...alike.map(o => parseFloat(o.skin.style.fontSize)));
+      for (const o of alike) o.skin.style.fontSize = `${size}px`;
+    }
+    const when = step => step ? at[step - 1] : -1;
+    const under = (block, x, y) => x >= block.x && x <= block.x + block.w && y >= block.y && y <= block.y + block.h;
+    const was = successors(things);
+    const swaps = thing => was.has(thing);
+    const moved = thing => swaps(thing) && Math.hypot(was.get(thing).block.x - thing.block.x, was.get(thing).block.y - thing.block.y) > .5;
+    // a mão chega antes do que ela provoca; na outra tela, a mudança chega depois
+    const ready = new Map();
+    for (const {stops, n, node} of pointers) {
+      const legs = [];
+      for (const stop of stops) {
+        const drawn = things.filter(thing => thing.n === n && thing.block.shape === "box" && thing.step && thing.step === stop.step && !swaps(thing));
+        if (stop.step && !drawn.length) { legs.push({...stop, start: when(stop.step), end: when(stop.step) + .7, click: true}); ready.set(`${n} ${stop.step}`, .7); }
+        if (!stop.step) legs.push({...stop, start: -2, end: -1});
+        const carried = things.filter(thing => thing.n === n && thing.step && thing.step === stop.step && moved(thing));
+        for (const {block, step} of drawn) drag(legs, block, step);
+        if (carried.length) { if (!drawn.length) legs.pop(); carry(legs, carried[0]); }
+        if (drawn.length && !under(drawn[0].block, stop.x, stop.y)) legs.push({...stop, start: legs.at(-1).end + .1, end: legs.at(-1).end + .7});
+      }
+      // caixa que surge ou anda numa tela com cursor é levada por ele
+      for (const thing of things) if (thing.n === n && moved(thing) && !stops.some(stop => stop.step === thing.step) && stops[0].step < thing.step) carry(legs, thing);
+      for (const thing of things) if (thing.n === n && thing.block.shape === "box" && thing.step && !swaps(thing) && !stops.some(stop => stop.step === thing.step) && stops[0].step < thing.step) drag(legs, thing.block, thing.step);
+      legs.sort((a, b) => a.start - b.start);
+      legs.forEach((leg, i) => {
+        const target = !leg.drags && things.findLast(thing => thing.n === n && thing.step <= leg.step && (!thing.until || thing.until >= leg.step) && !["grid", "bar", "image", "text"].includes(thing.block.shape) && under(thing.block, leg.x + (leg.w ?? 1) / 2, leg.y + (leg.h ?? 1) / 2));
+        // perto do canto de baixo do alvo: o texto dele continua legível
+        const spot = target ? {x: target.block.x + target.block.w * .78, y: target.block.y + target.block.h * .62} : leg.drags ? {x: leg.x, y: leg.y} : {x: Math.min(11.2, leg.x + (leg.w ?? 1) / 2), y: Math.min(7, leg.y + (leg.h ?? 1) / 2)};
+        Object.assign(leg, {to: spot, click: leg.click && !!target, out: stops.filter(stop => stop.until > leg.step && !stops.some(o => o.step === stop.until)).map(stop => when(stop.until))[0]});
+        leg.from = legs[i - 1]?.to ?? {x: 11, y: 8.6};
+      });
+      node.legs = legs;
+      function drag(list, block, step) {
+        list.push({x: block.x + .12, y: block.y + .12, step, drags: true, start: when(step), end: when(step) + .35},
+          {x: block.x + block.w - .1, y: block.y + block.h - .1, step, drags: true, start: when(step) + .35, end: when(step) + .35 + DRAG});
+        ready.set(`${n} ${step}`, .35);
+        ready.set(`far ${step}`, .35 + DRAG + .15);
+      }
+      function carry(list, thing) {
+        const {block, step} = thing, old = was.get(thing).block, hold = b => ({x: b.x + b.w * .74, y: b.y + b.h * .62, step, drags: true});
+        list.push({...hold(old), start: when(step), end: when(step) + .4}, {...hold(block), start: when(step) + .4, end: when(step) + .4 + DRAG});
+        ready.set(`${n} ${step}`, .4);
+        ready.set(`far ${step}`, .4 + DRAG + .15);
+      }
+    }
+    const delay = ({n, step, block}) => {
+      const own = ready.get(`${n} ${step}`);
+      return own === .35 && block.shape !== "box" ? .35 + DRAG : own ?? ready.get(`far ${step}`) ?? ready.get(`${1 - n} ${step}`) ?? 0;
+    };
+    const startOf = thing => when(thing.step) + delay(thing);
+    // no quadro de desenho, a caixa que vai nascer num lugar livre já tem o contorno
+    const ghosts = !canvas ? [] : things.filter(thing => thing.block.shape === "box" && thing.step && !swaps(thing) && !things.some(o => o.n === thing.n && o.until === thing.step)).map(thing => {
+      const node = el("div");
+      node.className = "ghost-box";
+      thing.node.before(node);
+      place(node, thing.block, thing.n);
+      return {node, end: startOf(thing)};
+    });
+    return [
+      ...ghosts.map(({node, end}) => elapsed => { node.style.opacity = 1 - shown(elapsed - end, .3); }),
+      ...things.map(thing => {
+        const {node, skin, block, step, until, n} = thing, start = startOf(thing), next = things.find(o => was.get(o) === thing);
+        const out = next ? startOf(next) : until ? when(until) + delay({n, step: until, block: {}}) : Infinity;
+        const swap = swaps(thing), old = was.get(thing)?.block, words = skin.querySelectorAll(":scope>span,:scope>div>span"), pulled = block.shape === "box" && step && !swap && ready.get(`${n} ${step}`) === .35;
+        const [word, rest] = block.shape === "input" ? skin.firstChild.children : [], letters = [...block.text ?? ""];
+        return elapsed => {
+          const since = elapsed - start, p = step ? shown(since, .35) : 1, gone = next ? +(elapsed >= out) : shown(elapsed - out, .25);
+          if (swap) {
+            // sai do lugar, do tamanho e da cor que tinha
+            const t = calm ? 1 : glide(clamp01(since / DRAG)), mid = key => old[key] + (block[key] - old[key]) * t;
+            place(node, t < 1 ? {...block, x: mid("x"), y: mid("y"), w: mid("w"), h: mid("h")} : {...block, ...thing.grown}, n);
+            if (TONED.includes(block.shape)) skin.style.background = `color-mix(in srgb,${toneOf(block)} ${t * 100}%,${toneOf(old)})`;
+            if (!word && (old.text ?? "") !== (block.text ?? "")) for (const word of words) word.style.opacity = shown(since - .3, .4);
+          }
+          node.style.opacity = pulled || swap ? +(since >= 0) * (1 - gone) : p * (1 - gone);
+          node.style.visibility = elapsed >= out + (next ? 0 : .25) || (step && since < 0) ? "hidden" : "";
+          if (pulled) {
+            // cresce do canto, como quem arrasta o mouse
+            const grown = calm ? 1 : glide(clamp01(since / DRAG));
+            skin.style.width = `${Math.max(4, grown * 100)}%`;
+            skin.style.height = `${Math.max(6, grown * 100)}%`;
+            if (skin.firstChild.tagName === "SPAN") skin.firstChild.style.opacity = shown(since - DRAG, .25);
+          } else if (step && !swap && !["grid", "bar"].includes(block.shape)) skin.style.transform = p < 1 ? block.shape === "alert" ? `translateY(${-22 * (1 - p)}px)` : `scale(${.86 + .14 * p})` : "";
+          if (word) {
+            // o texto do campo é digitado
+            const typed = step && !calm ? Math.floor(clamp01((since - .1) / Math.min(1, letters.length * .07 || 1)) * letters.length) : letters.length;
+            word.textContent = letters.slice(0, typed).join("");
+            rest.textContent = letters.slice(typed).join("");
+            skin.lastChild.style.opacity = step && since < 2 && elapsed % 1 < .6 ? 1 : 0;
+          }
+        };
+      }),
+      ...pointers.map(({node, ring, tag, n}) => elapsed => {
+        const {legs} = node, leg = legs.findLast(leg => elapsed >= leg.start), hidden = !leg || elapsed >= leg.out;
+        node.style.visibility = hidden ? "hidden" : "";
+        if (hidden) return;
+        const t = calm ? 1 : glide(clamp01((elapsed - leg.start) / (leg.end - leg.start)));
+        const x = leg.from.x + (leg.to.x - leg.from.x) * t, y = leg.from.y + (leg.to.y - leg.from.y) * t, since = elapsed - leg.end;
+        const {down, high} = frames[n], left = Math.min(frames[n].wide - 30, along(frames[n].at, x)), top = along(down, Math.min(8, y)) > high - 40 ? high - 40 : along(down, y);
+        node.style.left = `${left}px`;
+        node.style.top = `${top}px`;
+        const turn = tag ? tagSide(left, top, tag.offsetWidth, tag.offsetHeight, frames[n].wide, high) : {};
+        node.classList.toggle("flip", !!turn.flip);
+        node.classList.toggle("rise", !!turn.rise);
+        // o clique: um anel que abre e some
+        ring.style.opacity = leg.click && !calm && since >= 0 ? Math.max(0, 1 - since / .5) : 0;
+        ring.style.scale = .3 + .9 * clamp01(since / .5);
+      }),
+    ];
+  };
+  return {boxes: [box], items, play};
+}
+
+const METHODS = {GET: "pede dados", POST: "envia dados", PUT: "troca os dados", PATCH: "muda uma parte", DELETE: "apaga"};
+const STATUS = {2: "deu certo", 3: "está em outro endereço", 4: "pedido recusado", 5: "falha no servidor", 201: "criado", 401: "falta se identificar", 403: "sem permissão", 404: "não encontrado", 409: "conflito", 422: "dados inválidos", 429: "pedidos demais"};
+// comandos são digitados; o espaço do que falta já está reservado
+function typing(items, at) {
+  return items.flatMap(({text, nodes: [node]}, i) => {
+    if (!text.startsWith("$ ")) return [];
+    const letters = [...text.slice(2)], begin = i ? at[i] : Math.min(at[i], .4), long = Math.min(1.4, letters.length * .045);
+    node.replaceChildren(el("b", "$ "));
+    const done = el("span", "", node), caret = el("i", undefined, node), rest = el("span", "", node);
+    rest.className = "rest";
+    return [elapsed => {
+      const n = calm ? letters.length : Math.floor(clamp01((elapsed - begin) / long) * letters.length);
+      done.textContent = letters.slice(0, n).join("");
+      rest.textContent = letters.slice(n).join("");
+      caret.style.opacity = elapsed >= begin && elapsed < (at[i + 1] ?? Infinity) && (calm || n < letters.length || elapsed % 1 < .6) ? 1 : 0;
+    }];
+  });
+}
+// a imagem começa inteira, a câmera chega perto e, se ela é larga, corre devagar de um lado ao outro
+function approach(box, duration) {
+  const view = box.firstChild, image = view.firstChild, focus = {x: .5, y: .5};
+  const ratio = () => image.naturalWidth / image.naturalHeight || 1.6;
+  const width = () => Math.min(view.clientWidth, view.clientHeight * ratio()), height = () => width() / ratio();
+  const target = () => ratio() >= 1.45 ? 1.8 : Math.max(1.4, Math.min(1.8, view.clientWidth / width()));
+  image.decode().then(() => Object.assign(focus, busiest(image, Math.min(1, view.clientWidth / width() / target()), Math.min(1, view.clientHeight / height() / target())))).catch(() => {});
+  return elapsed => {
+    const part = elapsed / duration, near = calm ? 1 : glide(clamp01((part - .08) / .24)), size = 1 + (target() - 1) * near;
+    const spare = (whole, room) => Math.max(0, (whole * size - room) / 2);
+    const x = spare(width(), view.clientWidth), y = spare(height(), view.clientHeight);
+    // parada, sem animação, fica onde há mais detalhe
+    const rest = Math.max(-x, Math.min(x, (.5 - focus.x) * width() * size)), pan = clamp01((part - .3) / .62);
+    image.style.transform = `translate(${calm ? rest : x * (1 - 2 * pan)}px,${Math.max(-y, Math.min(y, (.5 - focus.y) * height() * size))}px) scale(${size})`;
+  };
+}
+// centro da janela w por h (partes da imagem) onde a cor mais muda
+function busiest(image, w, h) {
+  const canvas = el("canvas"), pen = canvas.getContext("2d", {willReadFrequently: true}), W = canvas.width = 64, H = canvas.height = 48;
+  pen.drawImage(image, 0, 0, W, H);
+  const {data} = pen.getImageData(0, 0, W, H), light = (x, y) => { const i = (y * W + x) * 4; return data[i] + data[i + 1] + data[i + 2]; };
+  let best = {x: .5, y: .5, value: -1};
+  for (let left = 0; left <= W - Math.round(w * W); left += 2) for (let top = 0; top <= H - Math.round(h * H); top += 2) {
+    let value = 0;
+    for (let x = left; x < left + w * W - 1; x++) for (let y = top; y < top + h * H - 1; y++) value += Math.abs(light(x, y) - light(x + 1, y)) + Math.abs(light(x, y) - light(x, y + 1));
+    if (value > best.value * 1.01) best = {x: left / W + w / 2, y: top / H + h / 2, value};
+  }
+  return best;
+}
+
 const PANELS = {
+  steps(p, marked, scene) {
+    const box = el("div"), many = p.items.length, all = p.items.map((item, i) => poster(i + 1, item.title, item.detail));
+    // três passos é o caso comum: uma vez em faixas, outra em colunas
+    const alike = scenes.filter(s => s.panel?.type === "steps" && s.panel.items.length === 3);
+    box.className = `posters linked${many === 4 ? " pairs" : many === 3 && alike.indexOf(scene) % 2 === 0 ? " rows" : " columns"}`;
+    box.append(...all.map(step => step.box));
+    return {boxes: [box], items: all.map(step => ({text: step.body.textContent, nodes: [step.box]})), size: [0, 110, 96, 76][many] ?? 62};
+  },
+  mock: drawMock,
+  term(p, marked, scene) {
+    const box = el("div"), name = el("div", undefined, box), about = el("div", undefined, box);
+    box.className = `entry${scene.c % 2 ? " turned" : ""}`;
+    el("small", "Palavra do projeto", name);
+    // a palavra mais longa cabe inteira na coluna
+    el("strong", p.name, name).style.fontSize = `${Math.min(2.7, 21 / Math.max(...p.name.split(/[\s-]+/).map(word => word.length)))}em`;
+    el("p", p.meaning, about);
+    if (p.example) {
+      const example = el("section", undefined, about);
+      el("small", "Por exemplo", example);
+      // um endereço comprido quebra depois do sinal, não no meio da palavra
+      el("p", p.example.replace(/[,/=&?#](?=\S)/g, "$&\u200b"), example);
+    }
+    return {boxes: [box], items: [], size: 44};
+  },
+  diff(p) {
+    const box = el("div"), was = frame(`${p.path}:${p.start_line}`, "Exemplo de mudança"), will = el("div");
+    box.className = "change";
+    will.className = "card-of";
+    box.append(was, will);
+    // o recuo comum só empurraria o código para fora
+    const all = [...p.before ?? [], ...p.after], indent = Math.min(...all.filter(line => line.trim()).map(line => line.search(/\S/)));
+    const items = [[was, "Como é", p.before ?? [], "was"], [will, "Como fica", p.after, "will"]].map(([card, name, lines, side]) => {
+      card.classList.add(side);
+      el("div", name, card).className = "side";
+      const pre = el("pre", undefined, card);
+      for (const line of lines) {
+        // linha igual nos dois lados é só contexto
+        if (el("div", line.slice(indent) || " ", pre) && p.before?.includes(line) && p.after.includes(line)) pre.lastChild.className = "same";
+      }
+      return {text: lines.join(" "), nodes: [pre], box: card};
+    });
+    if (p.note) el("p", p.note, box);
+    return {boxes: [box], items, size: 40};
+  },
+  // o método e o código de resposta vêm com o que querem dizer
   request(p, marked) {
-    const asked = frame(p.path, p.method), sent = typed(p.sent, asked);
+    const says = (box, code, words, tone) => {
+      const node = el("div", code);
+      node.className = `means ${tone}`;
+      el("small", words, node);
+      box.firstChild.after(node);
+    };
+    // sem corpo, o próprio pedido e o código da resposta preenchem o cartão
+    const asked = frame(p.path), sent = typed(p.sent.length ? p.sent : [`${p.method} ${p.path}`], asked);
     const whole = (rows, box) => ({nodes: rows.flatMap(row => row.nodes), box}), items = marked ? [whole(sent, asked)] : sent;
     asked.classList.add("exchange");
-    if (!p.status && !p.received.length) return {boxes: [asked], items, size: 22};
-    const answer = frame("resposta", String(p.status ?? "↩"), p.status >= 400), hop = el("div", "→");
+    says(asked, p.method, METHODS[p.method] ?? "", "");
+    if (!p.status && !p.received.length) return {boxes: [asked], items, size: 32};
+    const answer = frame("resposta"), hop = el("div", "→");
     answer.classList.add("exchange");
+    if (p.status) says(answer, p.status, STATUS[p.status] ?? STATUS[Math.floor(p.status / 100)] ?? "", p.status < 400 ? "good" : "bad");
     hop.className = "hop";
     // a resposta só chega depois do pedido
-    const back = {text: `resposta responde devolve ${p.status}`, nodes: [hop, answer], wait: true}, received = typed(p.received, answer);
+    const back = {text: `resposta responde devolve ${p.status}`, nodes: [hop, answer], wait: true}, received = typed(p.received.length ? p.received : [String(p.status)], answer);
     items.push(...(marked ? [whole([back, ...received], answer)] : [back, ...received]));
-    return {boxes: [asked, hop, answer], items, size: 22};
+    return {boxes: [asked, hop, answer], items, size: 30};
   },
   terminal(p) {
     const box = frame("terminal");
-    box.style.minWidth = "760px";
-    return {boxes: [box], items: typed(p.lines, box), size: 22};
+    box.classList.add("window", "console");
+    return {boxes: [box], items: typed(p.lines, box), size: 54};
   },
-  table(p, marked) {
-    const box = frame(p.title), table = el("table", undefined, box), head = el("tr", undefined, table);
+  table(p, marked, scene) {
+    const box = el("div");
+    if (p.rows.length === 2 && p.columns.length < 4 && turnOf(scene, s => s.panel?.type === "table" && s.panel.rows.length === 2 && s.panel.columns.length < 4) % 2) {
+      box.className = "duel";
+      el("h3", p.title, box);
+      return {boxes: [box], size: 48, items: p.rows.map(cells => {
+        const card = el("div", undefined, box);
+        card.className = "versus";
+        el("strong", cells[0], card);
+        cells.slice(1).forEach((text, i) => { const cell = el("div", undefined, card); el("small", p.columns[i + 1], cell); el("span", text, cell); });
+        return {text: cells.join(" "), nodes: [card], wait: true};
+      })};
+    }
+    box.className = "strips";
+    el("h3", p.title, box);
+    const table = el("table", undefined, box);
+    const head = el("tr", undefined, table);
     p.columns.forEach(text => el("th", text, head));
     const rows = p.rows.map(cells => {
       const row = el("tr", undefined, table);
@@ -758,14 +1960,22 @@ const PANELS = {
     });
     // sem marcas, tabela pequena entra casa a casa; a maior, linha a linha
     const items = rows.length < 3 && !marked ? rows.flat() : rows.map(cells => ({text: cells.map(c => c.text).join(" "), nodes: cells.flatMap(c => c.nodes)}));
-    return {boxes: [box], items, size: p.columns.length <= 4 && p.rows.length <= 4 ? 30 : 24};
+    return {boxes: [box], items, size: 46};
   },
   tree(p) {
     const box = frame(board.name), pre = el("pre", undefined, box);
-    return {boxes: [box], size: 23, items: p.paths.map(path => {
-      const cut = path.replace(/\/$/, "").lastIndexOf("/") + 1, row = el("div", path.slice(0, cut), pre);
-      row.className = `path-of${p.focus.includes(path) ? " on" : ""}`;
-      el("b", path.slice(cut), row);
+    box.classList.add("grown", "window", ...(p.paths.length < 4 ? ["few"] : []));
+    const clean = p.paths.map(path => path.replace(/\/$/, ""));
+    return {boxes: [box], size: p.paths.length < 4 ? 52 : 46, items: p.paths.map((path, i) => {
+      // dentro de uma pasta já escrita, só o que falta do caminho, com recuo
+      const above = clean.slice(0, i).filter(folder => clean[i].startsWith(`${folder}/`)), base = above.length ? Math.max(...above.map(folder => folder.length)) + 1 : 0;
+      const cut = Math.max(base, clean[i].lastIndexOf("/") + 1), row = el("div", undefined, pre);
+      const folder = path.endsWith("/") || clean.some(other => other.startsWith(`${clean[i]}/`));
+      svg("path", {d: folder ? "M2 5h7l2 3h11v12H2z" : "M5 2h10l5 5v15H5zM15 2v5h5"}, svg("svg", {viewBox: "0 0 24 24", class: folder ? "folder" : "", "aria-hidden": "true"}, row));
+      const text = el("span", path.slice(base, cut), row);
+      row.style.paddingLeft = `${1 + above.length * 1.7}em`;
+      row.className = `path-of${p.focus.includes(path) ? " on" : ""}${above.length ? " inside" : ""}`;
+      el("b", path.slice(cut), text);
       return {text: path.slice(cut), nodes: [row]};
     })};
   },
@@ -773,12 +1983,13 @@ const PANELS = {
     const box = el("div");
     box.className = "big";
     el("strong", p.value, box);
-    return {boxes: [box], items: [{text: p.label, nodes: [el("span", p.label, box)]}], size: 28};
+    return {boxes: [box], items: [{text: p.label, nodes: [el("span", p.label, box)]}], size: 48};
   },
   picture(p) {
     const picture = board.pictures?.[p.id];
-    const box = frame(p.label || picture.alt), image = el("img", undefined, box);
-    box.classList.add("shot");
+    const box = el("div"), image = el("img", undefined, el("div", undefined, box));
+    box.className = "shot";
+    if (p.label) el("p", p.label, box);
     image.src = picture.src;
     image.alt = picture.alt;
     return {boxes: [box], items: [], size: 20};
@@ -791,25 +2002,34 @@ function sceneAt(t) {
   return index;
 }
 // capítulo opcional: quem só quer o essencial pode parar antes dele
-const chapterName = c => (video.chapters[c].optional ? "Extra · " : "") + video.chapters[c].title;
-const tintOf = c => TINTS[video.chapters[c]?.topic] ?? TINTS.overview;
+const chapterName = c => {
+  const {optional, title} = video.chapters[c];
+  // o roteiro às vezes já escreve "Extra:" no título
+  return optional && !/^extra\b/i.test(title) ? `Extra: ${title}` : title;
+};
 
 function draw() {
   const index = sceneAt(time);
   if (index !== current) show(index);
   const scene = scenes[current], {c} = scene, chapterAt = time - video.chapters[c].scenes[0].start;
   const elapsed = time - scene.start;
-  const tint = `color-mix(in srgb,${tintOf(c)} ${Math.round(shown(chapterAt, .9) * 100)}%,${tintOf(c - 1)})`;
-  if ($("main").style.getPropertyValue("--tint") !== tint) $("main").style.setProperty("--tint", tint);
   enter($("heading"), elapsed + .1);
   enter($("chapter"), chapterAt + .1);
+  drawPlate(scene, chapterAt);
+  const wipe = calm || !scene.cut ? 1 : glide(clamp01(elapsed / .5));
+  $("set").style.clipPath = wipe < 1 ? `inset(0 0 0 ${100 * (1 - wipe)}%)` : "";
+  $("cut").hidden = wipe === 1;
+  $("cut").style.transform = `translateX(${1296 * (1 - wipe)}px)`;
   if (scene.staged) drawStage(scene, elapsed);
-  for (const {node, at} of entries) enter(node, elapsed - at);
+  for (const {node, at, wait} of entries) enter(node, elapsed - at, wait);
+  for (const move of moves) move(elapsed);
   for (const node of $("stage").querySelectorAll(".lit")) node.classList.remove("lit");
-  for (const {nodes, at, until} of lights) if (elapsed >= at && elapsed < until) nodes.forEach(node => node.classList.add("lit"));
+  for (const {nodes, at, until} of lights) if (elapsed >= at && elapsed < until) {
+    for (const node of nodes) { node.classList.add("lit"); node.style.setProperty("--run", shown(elapsed - at, .4)); }
+  }
   $("lines").classList.toggle("dimmed", !!scene.code && elapsed >= lights[0]?.at);
-  // imagem e número chegam devagar mais perto, sem passar da área
-  if (["picture", "number"].includes(scene.panel?.type)) $("panel").firstChild.style.scale = calm ? 1 : .95 + .05 * clamp01(elapsed / scene.duration);
+  // o número chega devagar mais perto, sem passar da área
+  if (scene.panel?.type === "number") $("panel").querySelector("strong").style.scale = calm ? 1 : .86 + .14 * clamp01(elapsed / scene.duration);
   trail.forEach((step, i) => {
     step.node.classList.toggle("on", elapsed >= step.at);
     step.node.classList.toggle("now", trail.findLastIndex(s => elapsed >= s.at) === i && !scene.cues);
@@ -818,7 +2038,8 @@ function draw() {
   subtitle(scene, elapsed);
   $("seek").value = time;
   $("time").textContent = `${clock(time)} / ${clock(video.duration)}`;
-  $("now").textContent = `· ${chapterName(scene.c)}`;
+  $("now").textContent = scene.title;
+  [...$("program").children].forEach((button, i) => i === c ? button.setAttribute("aria-current", "true") : button.removeAttribute("aria-current"));
   let before = 0;
   [...$("segments").children].forEach((segment, i) => {
     segment.firstChild.style.width = `${clamp01((time - before) / lengths[i]) * 100}%`;
@@ -826,27 +2047,67 @@ function draw() {
   });
 }
 
+// na troca de capítulo, uma placa curta diz onde a história está; sai antes do primeiro item que a fala cita
+const recapOf = c => video.chapters[c - 1]?.recap;
+// com o resumo do capítulo anterior, a placa fica o tempo de lê-lo
+const plateEnd = scene => recapOf(scene.c) ? 2.4 : Math.max(.9, Math.min(1.7, scene.cues?.screen[0]?.[1] ?? 1.7, scene.cues?.bullets[0]?.[1] ?? 1.7));
+function drawPlate(scene, chapterAt) {
+  const end = plateEnd(scene), plate = $("plate");
+  plate.hidden = !scene.c || scene !== chapterStarts[scene.c] || chapterAt >= end + .35;
+  $("set").style.transform = "";
+  if (plate.hidden) return;
+  // cada abertura entra por um lado: a placa sobe ou corre para a esquerda, e a cena vem atrás dela
+  const leave = calm ? 0 : clamp01((chapterAt - end) / .35) ** 2, sideways = scene.c % 2 === 0;
+  plate.classList.toggle("turned", sideways);
+  $("set").style.transform = !calm && leave < 1 ? sideways ? `translateX(${220 * (1 - leave)}px)` : `translateY(${120 * (1 - leave)}px)` : "";
+  if (plate.dataset.c !== String(scene.c)) {
+    plate.dataset.c = scene.c;
+    plate.querySelector("b").textContent = scene.c + 1;
+    plate.querySelector("strong").textContent = chapterName(scene.c);
+    const recap = recapOf(scene.c), line = plate.querySelector("p");
+    line.className = recap ? "kept" : "";
+    line.replaceChildren(...recap ? [el("small", "O que ficou"), recap] : [`Você já viu: ${video.chapters[scene.c - 1].title}`]);
+  }
+  plate.style.transform = `translate${sideways ? "X" : "Y"}(${-101 * leave}%)`;
+}
+
 function drawStage(scene, elapsed) {
   // a seta da vez fica forte, com as duas pontas acesas; as que já passaram recuam
   const latest = scene.turns.findLast(([, at]) => elapsed >= at)?.[1];
   const now = scene.turns.filter(([, at]) => at === latest).map(([i]) => i);
   const slide = shown(elapsed, .8);
-  for (const {id, g, at, to, from, k} of cards) {
+  for (const {to, from, g, box, tab, name} of zones) {
+    const at = key => from ? from[key] + (to[key] - from[key]) * slide : to[key], x = at("x"), y = at("y");
+    g.style.opacity = from ? 1 : shown(elapsed, .3);
+    for (const [key, value] of [["x", x], ["y", y], ["width", at("w")], ["height", at("h")]]) box.setAttribute(key, value);
+    tab.setAttribute("transform", `translate(${x} ${y})`);
+    name.setAttribute("x", x + 13);
+    name.setAttribute("y", y + 23);
+  }
+  for (const {id, g, at, to, from} of cards) {
     // continua: desliza do lugar que tinha até o novo; sai: some; nova: cresce no lugar
     const p = to ? shown(elapsed - at) : 1 - shown(elapsed, .25), spot = to ?? from, moving = to && from && slide < 1;
     const x = moving ? from.x + (to.x - from.x) * slide : spot.x, y = moving ? from.y + (to.y - from.y) * slide : spot.y;
-    const size = !to ? k : moving ? k + (scene.plan.k - k) * slide : scene.plan.k * (.8 + .2 * p);
+    // quem recebe dá um pulo curto quando o sinal chega
+    const got = calm ? 0 : Math.max(0, ...arrows.map(arrow => arrow.ends[1] === id ? Math.sin(Math.PI * clamp01((elapsed - arrow.at - .75) / .4)) : 0));
+    const size = !to || p <= 0 ? 1 : (moving ? 1 + (from.w / to.w - 1) * (1 - slide) : .94 + .06 * p) + .045 * got;
     g.setAttribute("transform", `translate(${x} ${y}) scale(${size})`);
-    g.style.opacity = p;
-    g.classList.toggle("on", !!to && (!now.length || now.some(i => arrows[i].ends.includes(id))));
+    // a que ainda vai entrar guarda o lugar, só em contorno
+    const ghost = !!to && p <= 0;
+    g.classList.toggle("ghost", ghost);
+    g.style.opacity = ghost ? shown(elapsed, .5) : to ? Math.max(.35, p) : p;
+    g.classList.toggle("on", !!to && !ghost && (!now.length || now.some(i => arrows[i].ends.includes(id))));
   }
   arrows.forEach((arrow, i) => {
     const since = elapsed - arrow.at, progress = calm ? +(since >= 0) : clamp01(since / .8);
     arrow.g.style.display = progress > 0 ? "" : "none";
-    arrow.g.style.opacity = now.includes(i) ? 1 : .55;
+    for (const node of [arrow.g, arrow.tag]) node.classList.toggle("now", now.includes(i));
     arrow.wire.style.strokeDashoffset = 1 - progress;
     arrow.head.style.display = progress >= 1 ? "" : "none";
-    arrow.tag.style.opacity = shown(since - .35);
+    // a etiqueta sai da origem junto com o sinal e para no lugar dela
+    const ride = calm ? 1 : glide(clamp01(since / .9)), begin = arrow.line;
+    arrow.tag.style.opacity = shown(since, .2);
+    arrow.tag.setAttribute("transform", ride < 1 ? `translate(${(begin.x1 - arrow.spot.x) * (1 - ride)} ${(begin.y1 - arrow.spot.y) * (1 - ride)})` : "");
     arrow.packets.forEach((packet, n) => {
       // enquanto desenha, o ponto puxa a linha; depois o sinal segue da origem ao destino
       const p = pointAt(arrow.line, progress < 1 ? progress : ((since - .8) / 1.5 + n / 2) % 1);
@@ -869,6 +2130,7 @@ function subtitle(scene, elapsed) {
       return node;
     });
     $("caption").replaceChildren(line);
+    $("reading").textContent = scene.captions[at]?.text ?? "";
   }
   enter($("caption").firstChild, time - scene.captions[at].start + .15);
   const before = scene.captions.slice(0, at).reduce((sum, c) => sum + c.text.split(" ").length, 0);
@@ -883,6 +2145,12 @@ function captionAt(scene, t) {
   let index = scene.captions.length - 1;
   while (index > 0 && scene.captions[index].start > t) index--;
   return index;
+}
+// palavras do projeto citadas na cena, explicadas embaixo do vídeo
+function showWords(scene) {
+  const spoken = ` ${plain(scene.narration)} `;
+  const cited = (board.glossary ?? []).filter(({term}) => spoken.includes(` ${plain(term)} `)).slice(0, 2);
+  $("words").replaceChildren(...cited.flatMap(({term, meaning}) => [el("dt", `${term}: `), el("dd", meaning)]));
 }
 const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 // voz do sistema ou do navegador; por padrão nenhuma voz online é escolhida
@@ -945,8 +2213,9 @@ function tick(now) {
     time = next;
     if (time >= video.duration) {
       pause();
-      // um instante a mais para o último quadro entrar no arquivo
-      if (recording) setTimeout(() => stopRecording(true), 600);
+      $("end").hidden = false;
+      // tempo de ler o cartão final, que no arquivo não tem botões
+      if (recording) setTimeout(() => stopRecording(true), 3000);
     }
   }
   draw();
@@ -968,7 +2237,7 @@ function icon(target, name) {
 function play() {
   if (playing) return;
   if (time >= video.duration) time = 0;
-  $("cover").hidden = true;
+  $("cover").hidden = $("end").hidden = true;
   playing = true;
   readyEffects();
   icon($("play"), "pause");
@@ -986,24 +2255,29 @@ function toggle() {
   if (recording) return;
   playing ? pause() : play();
   icon($("flash"), playing ? "play" : "pause");
-  $("flash").classList.remove("go");
+  $("flash").classList.remove("go-on");
   void $("flash").offsetWidth;
-  $("flash").classList.add("go");
+  $("flash").classList.add("go-on");
 }
 function go(t) {
   time = Math.max(0, Math.min(t, video.duration));
-  $("cover").hidden = true;
+  $("cover").hidden = $("end").hidden = true;
   hush();
   draw();
 }
 
 // em tela cheia os controles somem enquanto o vídeo roda e o mouse está parado
 let idleTimer = 0;
+function quiet(on) {
+  if ($("main").classList.contains("quiet") === on) return;
+  $("main").classList.toggle("quiet", on);
+  fit();
+}
 function wake() {
-  $("main").classList.remove("quiet");
+  quiet(false);
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
-    if (playing && !$("controls").matches(":hover,:focus-within")) $("main").classList.add("quiet");
+    if (playing && !$("controls").matches(":hover,:focus-within")) quiet(true);
   }, 2500);
 }
 
@@ -1118,36 +2392,87 @@ document.addEventListener("visibilitychange", () => {
 
 /* ---------- relatório: o Markdown montado pelo servidor, sem HTML do repositório ---------- */
 function inline(text, parent) {
-  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*|\[[^\]]+\]\(#[\w-]*\))/g;
+  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*|\[[^\]]+\]\((?:#[\w-]*|https:\/\/[^\s)]+)\))/g;
   text.split(pattern).forEach((piece, i) => {
     if (!piece) return;
     if (i % 2 === 0) return parent.append(piece);
     if (piece.startsWith("**")) return inline(piece.slice(2, -2), el("strong", undefined, parent));
     if (piece.startsWith("`")) return el("code", piece.slice(1, -1), parent);
     if (piece.startsWith("*")) return inline(piece.slice(1, -1), el("em", undefined, parent));
-    const [, label, target] = piece.match(/\[([^\]]+)\]\((#[\w-]*)\)/);
-    const link = el("a", label, parent);
+    const [, label, target] = piece.match(/\[([^\]]+)\]\(([^)]+)\)/);
+    const link = inlineLink(label, parent);
     link.href = target;
+    if (!target.startsWith("#")) {
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      return;
+    }
     // o endereço guarda o modo do vídeo: o link só rola a página
-    link.onclick = e => { e.preventDefault(); $(target.slice(1))?.scrollIntoView(); };
+    link.onclick = e => { e.preventDefault(); reveal($(`s-${target.slice(1)}`)); };
   });
 }
 
+function inlineLink(label, parent) {
+  const link = el("a", undefined, parent);
+  inline(label, link);
+  return link;
+}
+// a seção pode estar fechada
+function reveal(node) {
+  for (let up = node; up; up = up.parentElement) if (up.tagName === "DETAILS") up.open = true;
+  node?.scrollIntoView();
+}
+// lista com ou sem número; o que vem recuado fica dentro do item de cima. Devolve a última linha lida
+const ITEM = /^(\s*)([-*]|\d+\.) +(.*)$/;
+function list(lines, i, root) {
+  const open = [];
+  let entry = null;
+  for (; i < lines.length; i++) {
+    const found = lines[i].match(ITEM);
+    if (!found) {
+      if (entry && /^\s+\S/.test(lines[i])) { inline(` ${lines[i].trim()}`, entry); continue; }
+      // linha vazia entre itens da mesma lista
+      if (!lines[i].trim() && ITEM.test(lines[i + 1] ?? "") && /^\s|^\d/.test(lines[i + 1])) continue;
+      break;
+    }
+    const [, {length: indent}, mark, text] = found, numbered = /\d/.test(mark);
+    while (open.length && open.at(-1).indent > indent) open.pop();
+    if (open.length && open.at(-1).indent === indent && open.at(-1).numbered !== numbered) open.pop();
+    if (!open.length || open.at(-1).indent < indent) open.push({indent, numbered, box: el(numbered ? "ol" : "ul", undefined, open.length ? entry : root)});
+    entry = el("li", undefined, open.at(-1).box);
+    if (numbered) el("b", parseInt(mark), entry);
+    inline(text, entry);
+  }
+  return i - 1;
+}
+
+const CLOSED = ["para-consulta", "onde-conferir"];
 function markdown(source, root) {
+  const page = root;
+  let section = "";
   const lines = source.split("\n");
   const cells = line => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, "|"));
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const title = line.match(/^(#{1,3}) (.*)$/);
+    const title = line.match(/^(#{1,4}) (.*)$/);
     if (line.startsWith("```")) {
       const kind = line.slice(3).trim(), inside = [];
       while (++i < lines.length && !lines[i].startsWith("```")) inside.push(lines[i]);
       if (kind === "mermaid") el("div", undefined, root).className = "figure";
-      else el("pre", inside.join("\n"), root);
+      else copyable(inside.join("\n"), root);
     } else if (title) {
-      const node = el("h" + title[1].length, undefined, root);
+      const id = plain(title[2]).replace(/ /g, "-");
+      if (title[1].length < 3) root = page;
+      if (title[1].length === 2) section = id;
+      // cada receita abre com um clique: a tabela do começo já diz quais há
+      const recipe = title[1].length === 3 && section === "quero-mudar";
+      if (recipe) root = page;
+      const closed = recipe || (title[1].length === 2 && CLOSED.includes(id));
+      if (closed) root = el("details", undefined, page);
+      const node = el("h" + title[1].length, undefined, closed ? el("summary", undefined, root) : root);
       inline(title[2], node);
-      node.id = plain(title[2]).replace(/ /g, "-");
+      // o título é texto do repositório: o prefixo evita o id de um controle da página
+      node.id = `s-${id}`;
     } else if (line.startsWith("|")) {
       const table = el("table", undefined, root);
       const row = (text, tag) => {
@@ -1158,10 +2483,8 @@ function markdown(source, root) {
       row(line, "th");
       for (i += 2; i < lines.length && lines[i].startsWith("|"); i++) row(lines[i], "td");
       i--;
-    } else if (line.startsWith("- ")) {
-      const list = el("ul", undefined, root);
-      for (; i < lines.length && lines[i].startsWith("- "); i++) inline(lines[i].slice(2), el("li", undefined, list));
-      i--;
+    } else if (ITEM.test(line)) {
+      i = list(lines, i, root);
     } else if (line.startsWith("> ")) {
       inline(line.slice(2), el("blockquote", undefined, root));
     } else if (line.trim()) {
@@ -1170,23 +2493,104 @@ function markdown(source, root) {
   }
 }
 
+// na primeira vez que uma palavra do glossário aparece no texto, ela mesma traz a explicação
+function explain(root, glossary) {
+  const tip = $("meaning"), skip = "code,pre,a,button,h1,h2,h3,h4,th,.gloss-of";
+  let open = null;
+  const close = () => { open?.removeAttribute("aria-describedby"); open = null; tip.hidden = true; };
+  const tell = (node, {term, meaning}) => {
+    close();
+    open = node;
+    node.setAttribute("aria-describedby", "meaning");
+    tip.replaceChildren(el("b", term), meaning);
+    tip.hidden = false;
+    const box = node.getClientRects()[0], outer = tip.offsetParent.getBoundingClientRect(), above = box.top > tip.offsetHeight + 80;
+    tip.style.left = `${Math.max(12, Math.min(innerWidth - tip.offsetWidth - 12, box.left)) - outer.left}px`;
+    tip.style.top = `${(above ? box.top - tip.offsetHeight - 6 : box.bottom + 6) - outer.top}px`;
+  };
+  const sectionOf = node => { for (let up = node.closest("#doc>*"); up; up = up.previousElementSibling) if (up.tagName === "H2" || up.querySelector(":scope>summary h2")) return up; };
+  // os nomes mais longos primeiro: "sala de jogo" antes de "sala"
+  for (const entry of glossary.toSorted((a, b) => b.term.length - a.term.length)) {
+    const word = entry.term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // como está no glossário; se não houver, sem olhar maiúsculas. Sigla curta só vale em maiúsculas
+    for (const flags of entry.term.length < 4 ? ["u"] : ["u", "iu"]) {
+      // uma dica por seção: quem chega pelo índice não leu a de cima
+      const done = new Set(), pattern = new RegExp(`(?<![\\p{L}\\p{N}_@/-])${word}(?![\\p{L}\\p{N}_/-])`, flags);
+      while (place(entry, pattern, done));
+      if (done.size) break;
+    }
+  }
+  function place(entry, pattern, done) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const text = walker.currentNode, found = text.data.match(pattern);
+      if (!found || text.parentElement.closest(skip)) continue;
+      let top = text.parentElement;
+      while (top.parentElement !== root && top.parentElement?.tagName !== "DETAILS") top = top.parentElement;
+      const part = sectionOf(top);
+      if (done.has(part)) continue;
+      done.add(part);
+      const rest = text.splitText(found.index);
+      rest.splitText(found[0].length);
+      const node = el("span");
+      node.className = "gloss-of";
+      node.tabIndex = 0;
+      rest.replaceWith(node);
+      node.append(rest);
+      node.onpointerenter = node.onfocus = node.onclick = () => tell(node, entry);
+      node.onpointerleave = e => { if (e.pointerType === "mouse" && document.activeElement !== node) close(); };
+      node.onblur = close;
+      return true;
+    }
+    return false;
+  }
+  addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+  addEventListener("pointerdown", e => { if (!e.target.closest(".gloss-of")) close(); });
+}
+
+function copyable(text, root) {
+  const box = el("div", undefined, root), button = el("button");
+  box.className = "copyable";
+  el("pre", text, box);
+  box.append(button);
+  button.textContent = "Copiar";
+  button.onclick = async () => {
+    try { await navigator.clipboard.writeText(text); button.textContent = "Copiado"; }
+    catch { getSelection().selectAllChildren(box.firstChild); button.textContent = "Ctrl+C"; }
+    setTimeout(() => { button.textContent = "Copiar"; }, 1600);
+  };
+}
+
 const TABS = {video: "player", diagram: "diagram", report: "report"};
 function tab(name) {
-  if (name !== "video") pause();
+  if (name !== "video") {
+    pause();
+    // em tela cheia só o vídeo aparece: as outras abas ficariam sem rolagem e sem saída
+    if (document.fullscreenElement) document.exitFullscreen();
+  }
   $("note").textContent = "";
   for (const key in TABS) {
     $(TABS[key]).hidden = key !== name;
     $(`tab-${key}`).setAttribute("aria-selected", key === name);
   }
-  $("modes").hidden = name !== "video" || videos.length < 2;
+  scrollTo(0, 0);
 }
 
+const chapterStarts = video.chapters.map((_, c) => scenes.find(scene => scene.c === c));
 const lengths = video.chapters.map(c => c.scenes.reduce((sum, s) => sum + s.duration, 0));
 for (const [c, length] of lengths.entries()) {
   const segment = el("span", undefined, $("segments"));
   if (video.chapters[c].optional) segment.className = "extra";
   segment.style.flex = `${length} 1 0`;
   el("i", undefined, segment);
+  el("i", undefined, $("reel"));
+  const button = el("button", undefined, $("program"));
+  el("b", c + 1, button);
+  el("span", chapterName(c), button);
+  button.title = chapterName(c);
+  // capítulo curto também precisa caber
+  button.style.flexGrow = Math.max(length, video.duration / lengths.length * .7);
+  button.onclick = () => { go(chapterStarts[c].start); if (!playing) play(); };
 }
 $("seek").max = video.duration;
 $("seek").oninput = e => go(Number(e.target.value));
@@ -1239,7 +2643,7 @@ addEventListener("keydown", e => {
   action();
 });
 // clique do mouse não deixa o foco no botão: o espaço seguinte continua sendo do vídeo
-addEventListener("click", e => { if (e.detail) e.target.closest("#controls button,#tabs button")?.blur(); }, true);
+addEventListener("click", e => { if (e.detail) e.target.closest("#controls button,#tabs button,#program button,#frame button")?.blur(); }, true);
 
 icon($("play"), "play");
 icon($("prev"), "prev");
@@ -1256,18 +2660,62 @@ $("cancel").onclick = () => $("export").close();
 $("record").onclick = record;
 const diagram = board.components.length ? setupDiagram(board) : null;
 $("tabs").hidden = false;
+$("repo").textContent = board.name;
 $("tab-video").hidden = !scenes.length;
 $("tab-diagram").hidden = !diagram;
 $("tab-report").hidden = !board.report;
 for (const key in TABS) $(`tab-${key}`).onclick = () => tab(key);
 if (board.report) {
   markdown(board.report, $("doc"));
-  const draw = theme => { for (const box of $("doc").querySelectorAll(".figure")) if (diagram) box.replaceChildren(diagram.figure(theme)); };
-  draw("dark");
+  // a peça que começa uma linha do relatório é escrita como no diagrama
+  for (const node of $("doc").querySelectorAll("li,td,li>strong:first-child,li>b+strong")) {
+    const first = node.tagName === "LI" && node.firstChild?.tagName === "B" ? node.childNodes[1] : node.firstChild;
+    const name = first?.nodeType === 3 && written.find(name => first.data === name || (first.data.startsWith(name) && /^[ :,.]/.test(first.data.slice(name.length))));
+    if (name) first.data = titled(name) + first.data.slice(name.length);
+  }
+  explain($("doc"), board.glossary ?? []);
+  for (const box of $("doc").querySelectorAll(".figure")) if (diagram) box.replaceChildren(diagram.figure("light")); else box.remove();
+  // imagens do README, antes da primeira seção
+  for (const {src, alt} of Object.values(board.pictures ?? {}).slice(0, 2)) {
+    const figure = el("figure"), image = el("img", undefined, figure);
+    image.src = src;
+    image.alt = alt;
+    if (alt) el("figcaption", alt, figure);
+    $("doc").insertBefore(figure, $("doc").querySelector(":scope>h2,:scope>details"));
+  }
+  const heads = [...$("doc").querySelectorAll("h2")], links = heads.map(head => {
+    const link = el("a", head.textContent, $("index"));
+    link.href = `#${head.id}`;
+    link.onclick = e => { e.preventDefault(); reveal(head); };
+    return link;
+  });
+  // a seção que está sendo lida fica marcada no índice
+  let picked = -1;
+  const follow = () => {
+    if ($("report").hidden) return;
+    const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+    if (!atEnd) picked = -1;
+    // no fim da página várias seções estão à vista: vale a que foi clicada
+    const now = atEnd ? (picked < 0 ? heads.length - 1 : picked) : Math.max(0, heads.findLastIndex(head => head.getBoundingClientRect().top < 160));
+    links.forEach((link, i) => i === now ? link.setAttribute("aria-current", "true") : link.removeAttribute("aria-current"));
+  };
+  addEventListener("scroll", follow, {passive: true});
+  links.forEach((link, i) => link.addEventListener("click", () => { picked = i; follow(); }));
   $("pdf").onclick = () => print();
   $("md").onclick = () => download(new Blob([board.report], {type: "text/markdown"}), `${board.name}-relatorio.md`);
-  addEventListener("beforeprint", () => { tab("report"); draw("light"); });
-  addEventListener("afterprint", () => draw("dark"));
+  let folded = [], open = "report", place = 0;
+  addEventListener("beforeprint", () => {
+    open = Object.keys(TABS).find(key => !$(TABS[key]).hidden);
+    place = scrollY;
+    tab("report");
+    folded = [...$("doc").querySelectorAll("details:not([open])")];
+    for (const box of folded) box.open = true;
+  });
+  addEventListener("afterprint", () => {
+    for (const box of folded) box.open = false;
+    tab(open);
+    scrollTo(0, place);
+  });
 }
 if (videos.length > 1) {
   $("modes").hidden = false;
@@ -1280,20 +2728,81 @@ if (videos.length > 1) {
   addEventListener("hashchange", () => { if (wanted() !== video) location.reload(); });
 }
 
-// cabe na largura e na altura: em tela cheia a sobra é dos controles
+// cabe na largura e na altura: em tela cheia, o que sobra acima dos controles
 function fit() {
   const {clientWidth: width, clientHeight: height} = $("frame");
-  const scale = Math.min(width / 1280, height / 720);
-  $("stage").style.transform = `translate(${(width - 1280 * scale) / 2}px,${(height - 720 * scale) / 2}px) scale(${scale})`;
+  const room = height - (document.fullscreenElement && !recording && !$("main").classList.contains("quiet") ? $("controls").offsetHeight : 0);
+  const scale = Math.min(width / 1280, room / 720);
+  $("stage").style.transform = `translate(${(width - 1280 * scale) / 2}px,${(room - 720 * scale) / 2}px) scale(${scale})`;
+  fitCover();
 }
 new ResizeObserver(fit).observe($("frame"));
 document.title = video.title;
-document.querySelector("#cover h1").textContent = video.title;
-document.querySelector("#cover p").textContent = `${board.name} · ${clock(video.duration)}`;
+const modeName = v => v.mode === "full" ? "Vídeo completo" : "Vídeo curto";
+document.querySelector("#cover h1").textContent = board.name;
+document.querySelector("#cover p").textContent = video.title;
+if (scenes.length) {
+  const ticket = $("ticket");
+  el("header", undefined, ticket);
+  const top = el("div", undefined, ticket), program = el("ol", undefined, ticket);
+  el("strong", clock(video.duration), top);
+  el("span", `${modeName(video)}, ${lengths.length} capítulos`, top);
+  program.style.setProperty("--gap", lengths.length > 8 ? .12 : lengths.length > 5 ? .4 : .75);
+  video.chapters.forEach((_, c) => {
+    const line = el("li", undefined, program);
+    el("b", c + 1, line);
+    el("span", chapterName(c), line);
+    el("i", clock(chapterStarts[c].start), line);
+  });
+}
+// o nome toma a largura; só quebra se nem na menor letra couber
+function fitCover() {
+  const title = document.querySelector("#cover h1"), room = title.parentElement.clientWidth;
+  if (!room || $("cover").hidden) return;
+  const pitch = title.parentElement, fits = () => $("start").offsetTop + $("start").offsetHeight <= pitch.clientHeight - 8, from = Math.round(Math.min(room * .36, $("frame").clientHeight * .33));
+  const least = Math.max(26, Math.round(room * .115));
+  title.style.whiteSpace = "nowrap";
+  shrink(title, from, least, () => title.scrollWidth <= title.clientWidth);
+  title.style.whiteSpace = "";
+  // o botão nunca sai da capa: em quadro baixo, o nome diminui mais
+  if (!fits()) shrink(title, parseInt(title.style.fontSize), 17, fits);
+}
+// fim: o próximo passo, as mudanças que o relatório ensina e o que mais há para ver
+document.querySelector("#turn small").textContent = board.name;
+const after = (text, action, parent = document.querySelector("#turn nav")) => {
+  const button = el("button", text, parent);
+  if (parent.tagName === "NAV") button.className = "go";
+  button.onclick = action;
+};
+const recipes = [], changes = $("s-quero-mudar"), read = node => { tab("report"); reveal(node); };
+// cada receita é um bloco fechado; o título está dentro dele
+for (let node = changes?.nextElementSibling; node && node.tagName !== "H2" && recipes.length < 3; node = node.nextElementSibling) {
+  const title = node.querySelector(":scope>summary>h3");
+  if (title) recipes.push(title);
+}
+document.querySelector("#turn p").textContent = recipes.length ? "Escolha uma mudança pequena no relatório, siga os passos e veja o resultado."
+  : board.report ? "O relatório mostra por onde começar." : "";
+if (changes) after("Mudar algo agora", () => read(changes));
+else if (board.report) after("Ler o relatório", () => tab("report"));
+if (diagram) after("Ver por dentro", () => tab("diagram"));
+for (const v of videos) if (v !== video) after(`${modeName(v)}, ${clock(v.duration)}`, () => { location.hash = `video-${v.mode}`; });
+after("Ver de novo", play);
+$("end").classList.toggle("alone", !recipes.length);
+$("stub").hidden = !recipes.length;
+el("header", undefined, $("stub"));
+el("b", "Comece por uma destas", $("stub"));
+for (const node of recipes) after(node.textContent, () => read(node), $("stub"));
 window.speechSynthesis?.addEventListener("voiceschanged", pickVoice);
 pickVoice();
-if (scenes.length) requestAnimationFrame(tick);
-else tab(diagram ? "diagram" : "report");
+const startIcon = el("span");
+icon(startIcon, "play");
+$("start").prepend(startIcon.firstChild);
+if (scenes.length) {
+  // as medidas dependem da letra dos títulos: espera por ela, mas não para sempre
+  const lettering = document.fonts.load('700 40px "Barlow Condensed"').catch(() => {});
+  Promise.race([lettering, new Promise(done => setTimeout(done, 1500))]).then(() => requestAnimationFrame(tick));
+  lettering.then(() => { current = -1; fitCover(); });
+} else tab(diagram ? "diagram" : "report");
 </script>
 </body>
 </html>

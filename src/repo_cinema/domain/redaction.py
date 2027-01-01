@@ -63,7 +63,7 @@ _UNQUOTED = re.compile(
 )
 # num comando de terminal, o nome pode vir em qualquer argumento
 _ARGUMENT = re.compile(
-    rf"(?i)(?<=[\s=&?\"\'])([\w.-]{{0,80}}{_NAMES}[\w.-]{{0,80}})(=)(?!id=)([^\s\"'`${{<\[]\S{{5,}})"
+    rf"(?i)(?<![\w.-])([\w.-]{{0,80}}{_NAMES}[\w.-]{{0,80}})(=)(?!id=)([^\s\"'`${{<\[][^\s`]{{5,}})"
 )
 # logo depois de uma aspa é começo de uma string de conexão, mesmo partida em linhas
 _CONNECTION_START = re.compile(
@@ -125,13 +125,23 @@ _KEY_BODY = re.compile(
 )
 
 
-def redact(lines: list[str], path: str = "") -> list[str]:
+# em prosa, "senha: x" só é valor se parecer um: com número ou símbolo
+_SAID = re.compile(
+    rf"(?i)(?<![\w.-])([\w.-]{{0,80}}{_NAMES}[\w.-]{{0,80}})(:\s{{0,20}})"
+    r"(?=[^\s,;)]{0,200}[\d!@#$%^&*])([^\s\"'`${<\[(,;)]{6,})"
+)
+_DOCUMENT = re.compile(r"(?i)\.(?:md|mdx|rst|txt)$")
+
+
+def redact(lines: list[str], path: str = "", prose: bool = False) -> list[str]:
     """A quantidade de linhas não muda: a numeração continua valendo.
 
     Passe o arquivo inteiro e recorte depois: um trecho do meio de uma chave
     privada não tem como ser reconhecido.
+    prose: texto escrito pela LLM, que pode citar um comando no meio da frase.
     """
     config = bool(_CONFIG_FILE.search(path))
+    prose = prose or bool(_DOCUMENT.search(path))
     shown = []
     in_key = False
     for line in lines:
@@ -148,16 +158,19 @@ def redact(lines: list[str], path: str = "") -> list[str]:
             shown.append(MASK)
         else:
             in_key = False
-            shown.append(_redact_line(line, config))
+            shown.append(_redact_line(line, config, prose))
     return shown
 
 
-def _redact_line(line: str, config: bool) -> str:
+def _redact_line(line: str, config: bool, prose: bool) -> str:
     line = _mask_assignments(line)
     if config:
         line = _UNQUOTED.sub(_mask_unquoted, line)
-        line = _ARGUMENT.sub(_mask_unquoted, line)
         line = _ENV_SPACE.sub(rf"\g<1>{MASK}\g<3>", line)
+    if config or prose:
+        line = _ARGUMENT.sub(_mask_unquoted, line)
+    if prose:
+        line = _SAID.sub(_mask_unquoted, line)
     line = _CONNECTION_START.sub(rf"\g<1>{MASK}", line)
     if _CONNECTION_LINE.search(line):
         line = _CONNECTION_NEXT.sub(rf"\g<1>{MASK}", line)

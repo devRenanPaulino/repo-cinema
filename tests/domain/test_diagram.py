@@ -232,3 +232,13 @@ def test_long_text_is_told_where_the_overview_shows_it(target, size, told):
     warnings = check([talk]).warnings
 
     assert any("data longo" in w and "connections[0]" in w for w in warnings) is told
+
+
+def test_a_shared_folder_does_not_have_to_be_a_piece():
+    lines = {"common/src/a.ts": 900, "web/d.ts": 50}
+    places = repository_map.build(lines, {})
+    assert next(p for p in places.places if p.starred).path.startswith("common/")
+
+    found = diagram.check(analysis([link("api", "db")]), {}, lines, places)
+
+    assert not any("Lugares importantes" in w for w in found.warnings)

@@ -2,7 +2,14 @@
 
 import re
 
-from repo_cinema.domain.script import OPTIONAL_TOPICS, Scene, Script
+from repo_cinema.domain.script import (
+    MAX_QUICK_COMMANDS,
+    MIN_COMMAND_SECONDS,
+    OPTIONAL_TOPICS,
+    Scene,
+    Script,
+    Terminal,
+)
 
 # fala calma em português; o áudio vai substituir esta estimativa
 WORDS_PER_SECOND = 2.4
@@ -11,8 +18,12 @@ MAX_CAPTION_WORDS = 12
 MIN_CAPTION_WORDS = 4
 
 
-def build(script: Script, code: dict[tuple[int, int], dict]) -> dict:
-    """code: (capítulo, cena) -> trecho real do arquivo."""
+def build(
+    script: Script,
+    code: dict[tuple[int, int], dict],
+    diffs: dict[tuple[int, int], dict] | None = None,
+) -> dict:
+    """code e diffs: (capítulo, cena) -> trecho real do arquivo."""
     start = 0.0
     chapters = []
 
@@ -20,9 +31,12 @@ def build(script: Script, code: dict[tuple[int, int], dict]) -> dict:
         scenes = []
         for s, scene in enumerate(chapter.scenes):
             item = _scene(scene, start, code.get((c, s)))
+            item["panel"] = (diffs or {}).get((c, s), item["panel"])
             start = round(start + item["duration"], 1)
             scenes.append(item)
         entry = {"topic": chapter.topic, "title": chapter.title, "scenes": scenes}
+        if chapter.recap:
+            entry["recap"] = chapter.recap
         if chapter.topic in OPTIONAL_TOPICS:
             entry["optional"] = True
         chapters.append(entry)
@@ -79,6 +93,40 @@ def captions(narration: str) -> list[str]:
         parts.append(" ".join(words))
 
     return parts
+
+
+def hurried_terminals(script: Script) -> list[str]:
+    """Aviso: comandos demais entrando depressa demais para quem nunca os viu."""
+    found = []
+    for c, chapter in enumerate(script.chapters):
+        for s, scene in enumerate(chapter.scenes):
+            if not isinstance(scene.panel, Terminal):
+                continue
+            narration, marks = split_marks(scene.narration)
+            words = len(narration.split())
+            commands = {
+                n
+                for n, line in enumerate(scene.panel.lines, 1)
+                if line.startswith("$ ")
+            }
+            # cada comando fica até o próximo; o último, até o fim da cena
+            begins = sorted(before for item, before in marks if item in commands)
+            pace = seconds_of(words) / words
+            stays = [
+                (end - begin) * pace
+                for begin, end in zip(begins, [*begins[1:], words], strict=True)
+            ]
+            quick = sum(stay < MIN_COMMAND_SECONDS for stay in stays)
+            if quick > MAX_QUICK_COMMANDS:
+                found.append(f"chapters[{c}].scenes[{s}] ({quick} comandos)")
+    if not found:
+        return []
+    return [
+        (
+            f"Terminal corrido: {', '.join(found)} com menos de {MIN_COMMAND_SECONDS} s "
+            f"cada. Mostre até {MAX_QUICK_COMMANDS} por cena ou explique cada um"
+        )
+    ]
 
 
 def _scene(scene: Scene, start: float, code: dict | None) -> dict:

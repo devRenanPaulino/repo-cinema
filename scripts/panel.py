@@ -18,6 +18,8 @@ from repo_cinema.domain import script as contract
 # a meta é ficar acima disto em todos os formatos
 TARGET = 8
 PANEL = Path(__file__).resolve().parent.parent / "tests" / "golden" / "panel"
+# telas do relatório: um limite para a rolagem que nunca acaba
+MAX_SCREENS = 60
 MODES = {"short": "curto", "full": "completo"}
 
 
@@ -45,6 +47,12 @@ def metrics(board: dict) -> list[tuple[str, str, bool]]:
         found.append(
             (f"{name}: tabelas", f"{tables} de {len(scenes)} cenas", tables <= allowed)
         )
+        wanted = contract.FORMATS[video["mode"]]
+        mocks, steps = kinds.count("mock"), kinds.count("steps")
+        found.append(
+            (f"{name}: produto em uso (mock)", str(mocks), mocks >= wanted.min_mocks)
+        )
+        found.append((f"{name}: cartões steps", str(steps), steps <= wanted.max_steps))
         if video["mode"] == "full":
             core = sum(
                 s["duration"]
@@ -59,11 +67,18 @@ def metrics(board: dict) -> list[tuple[str, str, bool]]:
                     core <= contract.MAX_CORE_SECONDS,
                 )
             )
-    shown = bool(board.get("pictures"))
-    found.append(
-        ("mostra o produto (imagem do README)", "sim" if shown else "não", shown)
-    )
     return found
+
+
+def moments(start: float, duration: float, changes: list[float]) -> list[float]:
+    """Quando fotografar a cena. changes: segundos em que a ilustração muda."""
+    if not changes:
+        # no meio e perto do fim, depois de os itens entrarem
+        return [start + duration * part for part in (0.35, 0.9)]
+    # um quadro por estado: o de abertura, cada um antes da mudança seguinte e o final
+    ends = [*sorted(set(changes)), duration]
+    states = [end - 0.1 for end in ends if end > 0.5]
+    return [start + max(second, 0) for second in states]
 
 
 def averages(results: list[dict]) -> dict[str, float]:
@@ -100,32 +115,80 @@ def prepare(page: Path, folder: Path) -> None:
             (target / "fala.md").write_text(_speech(video), encoding="utf-8")
             tab.goto("about:blank")
             tab.goto(f"{address}#video-{video['mode']}")
+            tab.wait_for_timeout(800)
+            shots = [target / "_000.png"]
+            tab.locator("#frame").screenshot(path=shots[0])
             tab.click("#start")
             tab.keyboard.press("Space")
-            shots = []
-            for start, duration in tab.evaluate(
-                "scenes.map(s => [s.start, s.duration])"
+            for scene in tab.evaluate(
+                "scenes.map(s => [s.start, s.duration, s.panel?.type === 'mock'"
+                " ? (s.cues?.screen ?? []).map(cue => cue[1]) : []])"
             ):
-                # no meio e perto do fim, depois de os itens entrarem
-                for part in (0.35, 0.9):
-                    tab.evaluate("t => go(t)", start + duration * part)
+                for second in moments(*scene):
+                    tab.evaluate("t => go(t)", second)
                     tab.wait_for_timeout(800)
                     shot = target / f"_{len(shots):03}.png"
                     tab.locator("#frame").screenshot(path=shot)
                     shots.append(shot)
+            # deixa tocar o último instante: o cartão final também conta
+            tab.evaluate("go(scenes.at(-1).start + scenes.at(-1).duration - 0.3)")
+            tab.keyboard.press("Space")
+            tab.locator("#end").wait_for(state="visible", timeout=15000)
+            tab.wait_for_timeout(1200)
+            shots.append(target / f"_{len(shots):03}.png")
+            tab.locator("#frame").screenshot(path=shots[-1])
             _sheets(Image, shots, target)
 
-        tab.set_viewport_size({"width": 1600, "height": 1000})
+        tab.set_viewport_size({"width": 1440, "height": 900})
         tab.goto("about:blank")
         tab.goto(address)
         tab.click("#tab-diagram")
         tab.wait_for_timeout(800)
         tab.screenshot(path=material / "diagrama" / "diagrama.png")
+        # sem pessoa nem serviço externo, a visão geral não existe
+        if tab.locator("#views").is_visible():
+            tab.select_option("#flow", "context")
+            tab.wait_for_timeout(700)
+            tab.screenshot(path=material / "diagrama" / "visao-geral.png")
         for n in range(len(board.get("flows") or [])):
             tab.select_option("#flow", str(n))
             tab.wait_for_timeout(700)
             tab.screenshot(path=material / "diagrama" / f"fluxo{n + 1}.png")
+
+        if board.get("report"):
+            (material / "relatorio").mkdir()
+            tab.click("#tab-report")
+            # as receitas abrem com um clique: a pessoa abriria algumas
+            tab.evaluate(
+                "document.querySelectorAll('#doc details:has(>summary>h3)')"
+                ".forEach((recipe, n) => { recipe.open = n < 4; })"
+            )
+            tab.wait_for_timeout(500)
+            _sheets(
+                Image,
+                _scrolled(tab, material / "relatorio"),
+                material / "relatorio",
+                1,
+                2,
+            )
         browser.close()
+
+
+def _scrolled(tab, folder: Path) -> list[Path]:
+    """Uma foto por tela, rolando até o fim, como a pessoa lê."""
+    shots: list[Path] = []
+    tab.mouse.move(720, 500)
+    while len(shots) < MAX_SCREENS:
+        shot = folder / f"_{len(shots):03}.png"
+        tab.screenshot(path=shot)
+        # a tela não mudou: a rolagem chegou ao fim
+        if shots and shot.read_bytes() == shots[-1].read_bytes():
+            shot.unlink()
+            break
+        shots.append(shot)
+        tab.mouse.wheel(0, 780)
+        tab.wait_for_timeout(300)
+    return shots
 
 
 def _speech(video: dict) -> str:
@@ -140,15 +203,21 @@ def _speech(video: dict) -> str:
     return "\n".join(lines)
 
 
-def _sheets(image_module, shots: list[Path], folder: Path) -> None:
-    """Junta os quadros em folhas de 2 x 3."""
-    for n in range(0, len(shots), 6):
-        frames = [image_module.open(shot) for shot in shots[n : n + 6]]
-        height = frames[0].height * 800 // frames[0].width
-        sheet = image_module.new("RGB", (1600, height * 3))
+def _sheets(
+    image_module, shots: list[Path], folder: Path, columns: int = 2, rows: int = 3
+) -> None:
+    """Junta os quadros em folhas de 1600 de largura."""
+    size = columns * rows
+    width = 1600 // columns
+    for n in range(0, len(shots), size):
+        frames = [image_module.open(shot) for shot in shots[n : n + size]]
+        height = frames[0].height * width // frames[0].width
+        lines = -(-len(frames) // columns)
+        sheet = image_module.new("RGB", (1600, height * lines))
         for i, frame in enumerate(frames):
-            sheet.paste(frame.resize((800, height)), (i % 2 * 800, i // 2 * height))
-        sheet.save(folder / f"folha{n // 6:02}.png")
+            place = (i % columns * width, i // columns * height)
+            sheet.paste(frame.resize((width, height)), place)
+        sheet.save(folder / f"folha{n // size:02}.png")
     for shot in shots:
         shot.unlink()
 

@@ -1,16 +1,25 @@
 """Fatos do repositório e validação da análise escrita pela LLM."""
 
+import re
 from collections import Counter
+from itertools import combinations
 from pathlib import PurePosixPath
 
 from repo_cinema.domain import diagram, facts, file_rules, redaction, report
 from repo_cinema.domain import repository_map as places
-from repo_cinema.domain.analysis import Analysis, Claim, Evidence
+from repo_cinema.domain.analysis import Analysis, Claim, Evidence, RecipeStep
 from repo_cinema.services import dependencies as dependency_graph
 from repo_cinema.services import mapping, page
 from repo_cinema.services.repository import Project, get_project
 
 MAX_ERRORS = 50
+MIN_RECIPES = 5
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+_MEASURE = re.compile(
+    r"((?:\d+(?:[.,]\d+)?\s+(?:e|a|ou)\s+)*\d+(?:[.,]\d+)?)\s*"
+    r"(segundo|minuto|hora|dia|ms|KB|MB|GB)s?\b",
+    re.IGNORECASE,
+)
 _WORKFLOW_DIRS = (".github/workflows/",)
 _CI_NAMES = frozenset(
     {".gitlab-ci.yml", "azure-pipelines.yml", "jenkinsfile", "dockerfile"}
@@ -138,6 +147,7 @@ def validate_analysis(project_id: str, analysis: Analysis) -> dict:
     project = get_project(project_id)
     inventory = mapping.inventory_of(project)
     errors: list[str] = []
+    code_warnings: list[str] = []
 
     def check(evidence: list[Evidence], where: str) -> None:
         for item in evidence:
@@ -188,14 +198,73 @@ def validate_analysis(project_id: str, analysis: Analysis) -> dict:
         for n, claim in enumerate(claims):
             check_claim(claim, f"{where}[{n}]")
 
+    def existing(path: str, where: str) -> str:
+        wanted = mapping.normalize_path(path)
+        if not any(
+            known == wanted or known.startswith(f"{wanted}/")
+            for known in inventory.files
+        ):
+            errors.append(f"{where}: não existe no mapa: {path}")
+        return wanted
+
     for component in analysis.components:
         for n, path in enumerate(component.paths):
-            component.paths[n] = wanted = mapping.normalize_path(path)
-            if not any(
-                known == wanted or known.startswith(f"{wanted}/")
-                for known in inventory.files
-            ):
-                errors.append(f"components.{component.id}: não existe no mapa: {path}")
+            component.paths[n] = existing(path, f"components.{component.id}")
+    guide = analysis.start_here
+    if guide:
+        if guide.explain and len(guide.explain) != len(guide.run):
+            errors.append(
+                f"start_here.explain tem {len(guide.explain)} itens e run, "
+                f"{len(guide.run)}: escreva um por comando"
+            )
+        if any("```" in command for command in guide.run):
+            errors.append("start_here.run: só comandos, sem as cercas ```")
+        # item vazio sai junto com a sua explicação
+        kept = [n for n, command in enumerate(guide.run) if command.strip()]
+        for where, number in (
+            ("result_after", guide.result_after),
+            *(("cautions", caution.command) for caution in guide.cautions),
+        ):
+            if number and number - 1 not in kept:
+                errors.append(f"start_here.{where}: run não tem o comando {number}")
+        if not errors:
+            # sem os vazios, a numeração anda
+            if guide.result_after:
+                guide.result_after = kept.index(guide.result_after - 1) + 1
+            for caution in guide.cautions:
+                caution.command = kept.index(caution.command - 1) + 1
+        guide.explain = [guide.explain[n] for n in kept if n < len(guide.explain)]
+        guide.run = _clean_commands([guide.run[n] for n in kept])
+        for n, claim in enumerate(guide.pull_request):
+            check_claim(claim, f"start_here.pull_request[{n}]")
+    for n, file in enumerate(guide.files if guide else []):
+        file.path = mapping.normalize_path(file.path)
+        if file.path not in inventory.files:
+            errors.append(f"start_here.files[{n}]: arquivo não existe: {file.path}")
+    for n, recipe in enumerate(analysis.recipes):
+        for m, step in enumerate(recipe.steps):
+            step.path = existing(step.path, f"recipes[{n}].steps[{m}]")
+            if step.line:
+                line = Evidence(
+                    path=step.path, start_line=step.line, end_line=step.line
+                )
+                check([line], f"recipes[{n}].steps[{m}].line")
+            if step.before or step.after:
+                where = f"recipes[{n}].steps[{m}]"
+                if any(line.lstrip().startswith("```") for line in _shown(step)):
+                    errors.append(f"{where}: só código, sem as cercas ```")
+                found, warning = _change(project, step)
+                if found:
+                    check([found], f"{where}.before")
+                if warning:
+                    code_warnings.append(f"{where}: {warning}")
+    for n, item in enumerate(analysis.defaults):
+        item.path = mapping.normalize_path(item.path)
+        line = Evidence(path=item.path, start_line=item.line, end_line=item.line)
+        check([line], f"defaults[{n}]")
+        # o valor vem solto, sem o nome ao lado: quem diz se é segredo é a linha
+        if _is_secret_line(project, item.path, item.line):
+            item.value = redaction.MASK
 
     coverage = _coverage(project, analysis)
     checked = diagram.check(
@@ -209,7 +278,13 @@ def validate_analysis(project_id: str, analysis: Analysis) -> dict:
         "valid": not errors,
         "errors": errors[:MAX_ERRORS],
         "total_errors": len(errors),
-        "warnings": [*_warnings(coverage), *checked.warnings],
+        "warnings": [
+            *_warnings(coverage),
+            *_guide_warnings(project, analysis),
+            *code_warnings,
+            *_contradictions(analysis),
+            *checked.warnings,
+        ],
         "report": None,
         "saved_to": None,
     }
@@ -218,9 +293,9 @@ def validate_analysis(project_id: str, analysis: Analysis) -> dict:
 
     # o roteiro do vídeo parte desta análise
     project.cache["analysis"] = analysis
-    text = report.render(project.name, analysis, coverage)
+    text = report.render(project.name, analysis, coverage, project.file_url)
     # o documento é texto da LLM: pode ter copiado um segredo do código
-    text = "\n".join(redaction.redact(text.split("\n")))
+    text = "\n".join(redaction.redact(text.split("\n"), prose=True))
     project.cache["report"] = text
     project.cache["diagram"] = diagram.describe(analysis, checked.unseen)
     # os vídeos contavam a análise anterior
@@ -234,6 +309,78 @@ def validate_analysis(project_id: str, analysis: Analysis) -> dict:
         result["warnings"].append("Não consegui gravar o player.html no disco")
 
     return result
+
+
+def _is_secret_line(project: Project, path: str, line: int) -> bool:
+    try:
+        _, text = mapping.load_text(project.project_id, path)
+    except (OSError, ValueError):
+        return False
+    source = mapping.split_lines(text)
+    masked = redaction.redact(source, path)
+    return line <= len(source) and source[line - 1] != masked[line - 1]
+
+
+def _shown(step: RecipeStep) -> list[str]:
+    return [*step.before, *step.after]
+
+
+def _change(project: Project, step: RecipeStep) -> tuple[Evidence | None, str]:
+    """Troca before e after pelo que pode ser mostrado: o texto do arquivo, mascarado.
+
+    Devolve onde before está, para conferir se foi lido, e o que há de errado.
+    """
+    before = [line.rstrip() for line in step.before]
+    shown, place = [], None
+    try:
+        _, text = mapping.load_text(project.project_id, step.path)
+        source = mapping.split_lines(text)
+    except (OSError, ValueError):
+        source = []  # pasta, arquivo novo ou grande demais
+    # o arquivo inteiro antes de recortar: o meio de uma chave não é reconhecível
+    masked = redaction.redact(source, step.path)
+    size = len(before)
+    places = [
+        n
+        for n in range(len(source) - size + 1 if size else 0)
+        if all(
+            wanted in (real.rstrip(), hidden.rstrip())
+            for wanted, real, hidden in zip(
+                before, source[n : n + size], masked[n : n + size], strict=True
+            )
+        )
+    ]
+    if places:
+        # texto repetido no arquivo: vale o mais perto da linha dada
+        first = min(places, key=lambda n: abs(n + 1 - (step.line or 1)))
+        shown = masked[first : first + size]
+        place = Evidence(
+            path=step.path,
+            start_line=first + 1,
+            end_line=min(first + size, len(source)),
+        )
+        step.line = step.line or first + 1
+    # uma linha escondida no arquivo não volta por after
+    hidden_lines = {
+        real.strip(): hidden
+        for real, hidden in zip(source, masked, strict=True)
+        if real != hidden
+    }
+    after = redaction.redact([line.rstrip() for line in step.after], step.path)
+    step.after = [hidden_lines.get(line.strip(), line) for line in after]
+    # só aparece como código atual o que está no arquivo
+    step.before = shown
+
+    if before and not place:
+        return None, (
+            f"before não está em {step.path} e não será mostrado. Copie as linhas "
+            "inteiras, com os espaços do começo"
+        )
+    if not step.after:
+        return place, "falta after: mostre como o trecho fica"
+    if step.after == step.before:
+        return place, "after repete o que o arquivo já tem"
+    return place, ""
 
 
 def _file_map(project: Project) -> places.RepositoryMap:
@@ -305,6 +452,126 @@ def _warnings(coverage: report.Coverage) -> list[str]:
         warnings.append(f"Pastas com código sem descrição: {folders}")
 
     return warnings
+
+
+def _guide_warnings(project: Project, analysis: Analysis) -> list[str]:
+    """O que falta para o relatório ajudar já no primeiro minuto."""
+    warnings = []
+    guide = analysis.start_here
+    missing = [
+        name
+        for name, filled in (
+            ("glossary", analysis.glossary),
+            ("start_here", guide and guide.run and guide.files),
+            ("recipes", analysis.recipes),
+            ("start_here.needs", not guide or guide.needs),
+            ("start_here.explain", not guide or guide.explain),
+            ("start_here.result", not guide or guide.result),
+            ("decisions.alternative", any(d.alternative for d in analysis.decisions)),
+        )
+        if not filled
+    ]
+    if missing:
+        warnings.append(
+            f"Vazios ou incompletos: {', '.join(missing)}. É por eles que quem chega "
+            "começa. Preencha com o que o repositório mostrar"
+        )
+
+    read = project.cache.get("read", {})
+    files = mapping.inventory_of(project).files
+    cited = [file.path for file in guide.files] if guide else []
+    cited += [step.path for recipe in analysis.recipes for step in recipe.steps]
+    unread = [p for p in dict.fromkeys(cited) if p in files and p not in read]
+    if unread:
+        warnings.append(
+            "start_here ou recipes citam arquivos que você não abriu: "
+            f"{', '.join(unread[:15])}. Leia para confirmar a mudança"
+        )
+    if len(analysis.recipes) < MIN_RECIPES:
+        warnings.append(
+            f"{len(analysis.recipes)} recipes: o bom são de {MIN_RECIPES} a 8. Veja se "
+            "o código permite trocar um valor, um texto, um atalho ou opção, um "
+            "limite, um formato, criar um campo ou uma rota. Se não, siga"
+        )
+    elif not any(
+        recipe.level == "medium" and all(step.after for step in recipe.steps)
+        for recipe in analysis.recipes
+    ):
+        warnings.append(
+            "Nenhuma recipe medium tem before e after em todos os passos. Complete uma"
+        )
+    unlined = [
+        f"recipes[{n}].steps[{m}]"
+        for n, recipe in enumerate(analysis.recipes)
+        for m, step in enumerate(recipe.steps)
+        if step.path in files and not step.line
+    ]
+    if unlined:
+        warnings.append(
+            f"Passos sem line: {', '.join(unlined[:15])}. Com ela, o link abre no "
+            "lugar da mudança"
+        )
+    return warnings
+
+
+def _contradictions(analysis: Analysis) -> list[str]:
+    """Trechos que citam a mesma prova com medidas diferentes, como 10 s e 30 s."""
+    told = [
+        (f"flows[{n}].steps[{m}]", step.action, step.evidence)
+        for n, flow in enumerate(analysis.flows)
+        for m, step in enumerate(flow.steps)
+    ]
+    groups = {
+        "uses": analysis.uses,
+        "data": analysis.data,
+        "how_to_change": analysis.how_to_change,
+        "decisions.reason": [d.reason for d in analysis.decisions],
+        "failures.effect": [f.effect for f in analysis.failures],
+        "flows.on_error": [f.on_error for f in analysis.flows],
+        **{f"operations.{key}": value for key, value in analysis.operations},
+    }
+    told += [
+        (f"{where}[{n}]", claim.text, claim.evidence)
+        for where, claims in groups.items()
+        for n, claim in enumerate(claims)
+    ]
+    measured = [
+        (where, measures, {(e.path, e.start_line) for e in evidence})
+        for where, text, evidence in told
+        if (measures := _measures(text))
+    ]
+    found = [
+        f"{a} e {b} ({unit})"
+        for (a, ours, proof), (b, theirs, other) in combinations(measured, 2)
+        if proof & other
+        for unit in ours.keys() & theirs.keys()
+        if not (ours[unit] <= theirs[unit] or theirs[unit] <= ours[unit])
+    ]
+    if not found:
+        return []
+    return [
+        (
+            f"Mesma prova, números diferentes: {'; '.join(found[:10])}. Releia o "
+            "código: corrija, ou diga em cada trecho quando vale cada número"
+        )
+    ]
+
+
+def _measures(text: str) -> dict[str, set[str]]:
+    found: dict[str, set[str]] = {}
+    for numbers, unit in _MEASURE.findall(text):
+        # "0,5 e 10 segundos" são dois números com a mesma unidade
+        found.setdefault(unit.lower(), set()).update(
+            number.replace(",", ".") for number in _NUMBER.findall(numbers)
+        )
+    return found
+
+
+def _clean_commands(commands: list[str]) -> list[str]:
+    split = [[line for line in c.splitlines() if line.strip()] for c in commands]
+    # todas juntas: um segredo pode ocupar mais de um item
+    clean = iter(redaction.redact([line for c in split for line in c], "comandos.sh"))
+    return ["\n".join(next(clean) for _ in lines) for lines in split]
 
 
 def _folder(path: str) -> str:

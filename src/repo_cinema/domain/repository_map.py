@@ -24,6 +24,10 @@ _SUPPORTING = re.compile(
     r"(?:^|/)(?:types?|constants?|utils?|helpers?|errors?|exceptions?)\.[^/]+$",
     re.IGNORECASE,
 )
+# pastas que só servem às outras
+_SHARED_FOLDER = re.compile(
+    r"(?:^|/)(?:common|shared|types?|constants?|utils?|helpers?)/", re.IGNORECASE
+)
 _BARREL = re.compile(r"(?:^|/)(?:__init__\.py|index\.[jt]sx?|mod\.rs)$")
 _BESIDE = re.compile(
     r"(?:^|/)(?:scripts?|tools?|examples?|samples?|docs?|website|benchmarks?|"
@@ -139,6 +143,11 @@ def build(
             )
         )
     return RepositoryMap(tuple(places), common)
+
+
+def is_supporting(path: str) -> bool:
+    """Tipos, constantes e utilitários: não viram peça do diagrama."""
+    return bool(_SUPPORTING.search(path) or _SHARED_FOLDER.search(path))
 
 
 def _weight(path: str, lines: int, users: int, uses: int) -> float:

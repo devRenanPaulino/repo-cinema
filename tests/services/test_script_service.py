@@ -7,6 +7,7 @@ import pytest
 
 from repo_cinema.domain import player, storyboard
 from repo_cinema.domain.analysis import Analysis
+from repo_cinema.domain.analysis import Term as AnalysisTerm
 from repo_cinema.domain.script import Script
 from repo_cinema.infra import code_parser, output
 from repo_cinema.services import architecture, mapping, repository, script
@@ -557,6 +558,8 @@ def test_panels_cannot_show_what_does_not_exist(analyzed, panel, items, message)
         ({"type": "number", "value": "46", "label": "lugares no mapa"}, 0),
         ({"type": "request", "method": "GET", "path": "/users", "status": 200}, 2),
         ({"type": "request", "method": "GET", "path": "/users"}, 1),
+        ({"type": "steps", "items": [{"title": "Abrir", "detail": "o site"}] * 2}, 2),
+        ({"type": "term", "name": "API", "meaning": "A porta do sistema"}, 0),
     ],
 )
 def test_panels_reach_the_page(analyzed, panel, items):
@@ -802,6 +805,24 @@ def test_still_screen_is_warned(analyzed, narration, warned):
     assert any("Tela parada" in w for w in result["warnings"]) == warned
 
 
+@pytest.mark.parametrize(("words", "warned"), [(28, False), (30, True)])
+@pytest.mark.parametrize(
+    "panel",
+    [
+        {"type": "term", "name": "API", "meaning": "A porta do sistema"},
+        {"type": "number", "value": "46", "label": "lugares no mapa"},
+    ],
+)
+def test_screens_without_marks_may_stay_longer(analyzed, panel, words, warned):
+    result = validate(
+        analyzed,
+        lambda d: first_scene(d).update(panel=panel, narration="uma " * words),
+    )
+
+    assert result["valid"], result["errors"]
+    assert any("Tela parada" in w for w in result["warnings"]) == warned
+
+
 def test_piece_the_narration_never_names_is_warned(analyzed):
     result = validate(
         analyzed, lambda d: show(first_scene(d), arrows=[arrow("api", "db")])
@@ -842,10 +863,8 @@ def test_marks_do_not_change_the_punctuation(narration, spoken):
     assert storyboard.split_marks(narration)[0] == spoken
 
 
-@pytest.mark.parametrize(("chapter", "warned"), [(0, False), (3, True)])
-def test_scene_with_only_words_is_warned_after_the_introduction(
-    analyzed, chapter, warned
-):
+@pytest.mark.parametrize("chapter", [0, 3])
+def test_scene_with_only_words_is_warned(analyzed, chapter):
     def only_words(data):
         scene = data["chapters"][chapter]["scenes"][0]
         scene["highlight"] = []
@@ -855,7 +874,9 @@ def test_scene_with_only_words_is_warned_after_the_introduction(
     result = validate(analyzed, only_words)
 
     assert result["valid"], result["errors"]
-    assert any("Só palavras" in w for w in result["warnings"]) == warned
+    [warning] = [w for w in result["warnings"] if "Só palavras" in w]
+    assert f"chapters[{chapter}].scenes[0]" in warning
+    assert "steps, picture, terminal ou arrows" in warning
 
 
 def test_publication_shown_only_with_words_is_warned(analyzed):
@@ -935,3 +956,366 @@ def test_unused_readme_pictures_are_pointed_out(analyzed, monkeypatch):
 
     assert any("nenhuma apareceu" in w for w in unused["warnings"])
     assert not any("nenhuma apareceu" in w for w in used["warnings"])
+
+
+DIFF = {
+    "type": "diff",
+    "path": "main.py",
+    "start_line": 2,
+    "end_line": 2,
+    "after": ["print('olá')"],
+}
+
+
+def diff_of(result):
+    page = Path(result["saved_to"]).read_text(encoding="utf-8")
+    return player.extract(page)["videos"][0]["chapters"][4]["scenes"][0]["panel"]
+
+
+def test_diff_shows_the_real_lines_before_the_change(analyzed):
+    result = validate(
+        analyzed, lambda d: show(d["chapters"][4]["scenes"][0], 2, panel=DIFF)
+    )
+
+    assert result["valid"], result["errors"]
+    assert diff_of(result) == {**DIFF, "before": ["print('oi')"], "note": ""}
+    assert not any("não mostra a edição" in w for w in result["warnings"])
+    assert any("não mostra a edição" in w for w in validate(analyzed)["warnings"])
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"path": "../x.py"}, "não existe no mapa"),
+        ({"end_line": 3}, "inválidas em main.py"),
+        ({"start_line": 1, "end_line": 7}, "passa de 6 linhas"),
+        ({"after": ["print('oi')"]}, "after repete"),
+    ],
+)
+def test_diff_only_changes_lines_that_exist(analyzed, change, message):
+    panel = {**DIFF, **change}
+
+    result = validate(
+        analyzed, lambda d: show(d["chapters"][4]["scenes"][0], 2, panel=panel)
+    )
+
+    assert message in result["errors"][0]
+
+
+def test_diff_hides_secrets_and_stays_out_of_the_introduction(analyzed):
+    project = repository.get_project(analyzed)
+    text = 'import os\nAPI_KEY = "valor-muito-secreto"\n'
+    (project.path / "main.py").write_text(text, encoding="utf-8")
+    panel = {**DIFF, "after": ['API_KEY = "outro-valor-secreto"  # nova']}
+
+    result = validate(
+        analyzed, lambda d: show(d["chapters"][4]["scenes"][0], 2, panel=panel)
+    )
+    intro = validate(
+        analyzed, lambda d: show(d["chapters"][0]["scenes"][0], 2, panel=panel)
+    )
+
+    shown = diff_of(result)
+    assert "secreto" not in str(shown)
+    assert "API_KEY" in shown["before"][0]
+    assert "sem código" in intro["errors"][0]
+
+
+@pytest.mark.parametrize(
+    ("line", "after", "message"),
+    [
+        # a LLM só vê a linha mascarada, e a repete
+        ('API_KEY = "valor-muito-secreto"', 'API_KEY = "••••••"', "after repete"),
+        ("x" * 91, "y", "mais de 90 letras"),
+    ],
+)
+def test_diff_refuses_what_the_screen_cannot_show(analyzed, line, after, message):
+    project = repository.get_project(analyzed)
+    (project.path / "main.py").write_text(f"import os\n{line}\n", encoding="utf-8")
+    panel = {**DIFF, "after": [after]}
+
+    result = validate(
+        analyzed, lambda d: show(d["chapters"][4]["scenes"][0], 2, panel=panel)
+    )
+
+    assert message in result["errors"][0]
+
+
+@pytest.mark.parametrize(("focus", "warned"), [([2], False), ([1, 2], True)])
+def test_the_short_video_highlights_one_line_of_code(analyzed, focus, warned):
+    code = {"path": "main.py", "start_line": 1, "end_line": 2, "focus": focus}
+    code["notes"] = ["o que faz"] * len(focus)
+
+    result = script.validate_script(
+        analyzed, short(lambda d: show(first_scene(d), len(focus), code=code))
+    )
+
+    assert result["valid"], result["errors"]
+    assert any("mais de uma linha" in w for w in result["warnings"]) is warned
+
+
+def test_the_short_word_range_fits_the_time_limit(analyzed):
+    assert "De 190 a 230 palavras" in script.prompts.script_instructions("short", False)
+
+    def fill(data):
+        sizes = [[26, 26, 26], [26], [26, 26], [26, 48]]
+        for chapter, words in zip(data["chapters"], sizes, strict=True):
+            chapter["scenes"] = [{**SCENE, "narration": "uma " * n} for n in words]
+
+    result = script.validate_script(analyzed, short(fill))
+
+    assert result["duration_seconds"] <= 100
+    assert not any(w.startswith("O vídeo tem") for w in result["warnings"])
+
+
+@pytest.mark.parametrize(
+    ("notes", "error", "warned"),
+    [([], None, True), (["escreve oi"], None, False), (["a b", "c d"], "2 itens", 0)],
+)
+def test_code_explains_each_highlighted_line(analyzed, notes, error, warned):
+    code = {"path": "main.py", "start_line": 1, "end_line": 2, "focus": [2]}
+    code["notes"] = notes
+
+    result = validate(analyzed, lambda d: show(first_scene(d), code=code))
+
+    if error:
+        assert error in result["errors"][0]
+        return
+    assert any("Código sem notes" in w for w in result["warnings"]) is warned
+    page = player.extract(Path(result["saved_to"]).read_text(encoding="utf-8"))
+    shown = page["videos"][0]["chapters"][1]["scenes"][0]["code"]
+    assert shown["notes"] == notes
+
+
+@pytest.mark.parametrize(
+    ("narration", "term", "warned"),
+    [
+        ("Depois a cena vai para o Firestore e fica guardada.", None, True),
+        ("A cena vai para o Firestore, um banco na nuvem, e fica lá.", None, False),
+        ("A cena vai para um banco na nuvem, o Firestore, e fica lá.", None, False),
+        ("A cena vai para um banco chamado Firestore e fica guardada.", None, False),
+        ("Depois a cena vai para o Firestore e fica guardada.", "Firestore", False),
+        ("O Firestore é um banco de dados na nuvem do Google.", None, False),
+        ("Quem guarda o desenho na nuvem é o Firestore, e pronto.", None, False),
+        ("Para guardar o desenho na nuvem, o projeto usa o Firestore.", None, False),
+        ("Para a Ana, o projeto usa o Firestore e o servidor.", None, True),
+        ("O Firestore e o servidor guardam uma cópia do desenho.", None, True),
+        ("Os firestorms não são o mesmo nome, então nada muda.", None, False),
+    ],
+)
+def test_term_of_the_glossary_needs_an_explanation(analyzed, narration, term, warned):
+    project = repository.get_project(analyzed)
+    project.cache["analysis"].glossary = [
+        AnalysisTerm(term="Firestore (banco)", meaning="Banco de dados na nuvem")
+    ]
+
+    def speak(data):
+        scene = data["chapters"][2]["scenes"][0]
+        scene["narration"] = narration
+        if term:
+            panel = {"type": "term", "name": term, "meaning": "Um banco na nuvem"}
+            data["chapters"][1]["scenes"][0]["panel"] = panel
+
+    result = validate(analyzed, speak)
+
+    assert result["valid"], result["errors"]
+    found = [w for w in result["warnings"] if "antes de serem explicados" in w]
+    assert bool(found) is warned
+    assert not found or "Firestore (chapters[2].scenes[0])" in found[0]
+
+
+def test_two_new_terms_in_one_scene_are_warned(analyzed):
+    project = repository.get_project(analyzed)
+    project.cache["analysis"].glossary = [
+        AnalysisTerm(term=name, meaning="Algo do projeto") for name in ("API", "banco")
+    ]
+
+    result = validate(analyzed)
+
+    assert any("chapters[1].scenes[0] (API, banco)" in w for w in result["warnings"])
+
+
+def test_same_kind_of_screen_in_a_row_is_warned(analyzed):
+    def vary(data):
+        for n in (1, 3):
+            term = {"type": "term", "name": "API", "meaning": "A porta do sistema"}
+            data["chapters"][n]["scenes"][0]["panel"] = term
+
+    repeated, varied = validate(analyzed), validate(analyzed, vary)
+
+    [warning] = [w for w in repeated["warnings"] if "se repete em seguida" in w]
+    assert "arrows em 6 cenas" in warning
+    assert not any("se repete em seguida" in w for w in varied["warnings"])
+
+
+def test_a_slow_start_is_warned(analyzed):
+    result = validate(analyzed, lambda d: long_chapter(d, "project", 2))
+
+    assert any("só começa a funcionar na tela" in w for w in result["warnings"])
+
+
+def test_the_short_video_shows_few_pieces(chain_id):
+    analysis = repository.get_project(chain_id).cache["analysis"]
+    last = analysis.components[0]
+    analysis.components.append(last.model_copy(update={"id": "f"}))
+
+    def show_all(count):
+        scenes = [{**SCENE, "highlight": [i]} for i in "abcdef"[:count]]
+        others = [{**SCENE, "highlight": ["a"]}]
+
+        def fill(data):
+            for chapter in data["chapters"]:
+                chapter["scenes"] = others
+            data["chapters"][1]["scenes"] = scenes
+
+        return short(fill)
+
+    many = script.validate_script(chain_id, show_all(6))
+    few = script.validate_script(chain_id, show_all(5))
+
+    assert any("O curto mostra 6 peças" in w for w in many["warnings"])
+    assert not any("O curto mostra" in w for w in few["warnings"])
+
+
+def block(shape="box", x=0, y=0, w=4, h=2, **more):
+    return {"shape": shape, "x": x, "y": y, "w": w, "h": h, **more}
+
+
+def mock(*blocks):
+    screen = {"kind": "browser", "title": "agenda.exemplo", "blocks": list(blocks)}
+    return {"type": "mock", "screens": [screen]}
+
+
+def test_mock_reaches_the_page_with_its_marks_and_recap(analyzed):
+    panel = mock(block(until=2), block("alert", step=2), block("text", y=4, step=1))
+
+    def fill(data):
+        show(first_scene(data), 2, panel=panel)
+        data["chapters"][1]["recap"] = "A API recebe tudo"
+
+    result = script.validate_script(analyzed, short(fill))
+
+    assert result["valid"], result["errors"]
+    page = Path(result["saved_to"]).read_text(encoding="utf-8")
+    [video] = player.extract(page)["videos"]
+    scene = video["chapters"][1]["scenes"][0]
+    [screen] = scene["panel"]["screens"]
+    assert [(b["step"], b["until"]) for b in screen["blocks"]] == [
+        (0, 2),
+        (2, None),
+        (1, None),
+    ]
+    assert [item for item, _ in scene["cues"]["screen"]] == [0, 1]
+    assert [c.get("recap") for c in video["chapters"][:2]] == [
+        None,
+        "A API recebe tudo",
+    ]
+    [warning] = [w for w in result["warnings"] if "sem recap" in w]
+    assert "chapters[0], chapters[2]." in warning
+
+
+@pytest.mark.parametrize(
+    ("blocks", "items", "message"),
+    [
+        ([block(x=9)], 0, "screens[0].blocks[0] sai da tela"),
+        ([block(y=7)], 0, "screens[0].blocks[0] sai da tela"),
+        ([block(step=1, until=1)], 1, "until precisa ser maior que step"),
+        ([block(step=2)], 2, "nas marcas 1."),
+        ([block(step=1)], 0, "marcas esperadas na narration: [1]"),
+    ],
+)
+def test_mock_stays_inside_the_screen_and_in_order(analyzed, blocks, items, message):
+    result = script.validate_script(
+        analyzed, short(lambda d: show(first_scene(d), items, panel=mock(*blocks)))
+    )
+
+    assert any(message in error for error in result["errors"]), result["errors"]
+
+
+@pytest.mark.parametrize(
+    ("blocks", "warned"),
+    [
+        ([block(), block(x=2)], True),
+        ([block(text="a"), block(text="b")], True),
+        ([block(), block(x=4)], False),
+        ([block(), block("text", w=2, h=1)], False),
+        ([block(), block("cursor", x=3)], False),
+        ([block(until=1), block(x=2, step=1)], False),
+    ],
+)
+def test_blocks_that_cover_each_other_are_only_warned(analyzed, blocks, warned):
+    items = max(b.get("step", 0) for b in blocks)
+
+    result = script.validate_script(
+        analyzed, short(lambda d: show(first_scene(d), items, panel=mock(*blocks)))
+    )
+
+    assert result["valid"], result["errors"]
+    assert any("se cobrem" in w for w in result["warnings"]) is warned
+
+
+@pytest.mark.parametrize(
+    ("chapters", "message"),
+    [
+        ([0, 3], None),
+        ([0], "há 1 cenas com panel mock e o mínimo é 2"),
+        ([1, 3], "project não mostra o produto"),
+        ([0, 1], "decision não termina com o resultado"),
+    ],
+)
+def test_the_product_opens_and_closes_the_story(analyzed, chapters, message):
+    def fill(data):
+        for n in chapters:
+            data["chapters"][n]["scenes"][0]["panel"] = mock(block())
+
+    result = script.validate_script(analyzed, short(fill))
+
+    found = [w for w in result["warnings"] if "produto em uso" in w]
+    assert bool(found) is bool(message)
+    assert not message or message in found[0]
+
+
+@pytest.mark.parametrize(("count", "warned"), [(2, False), (3, True)])
+def test_too_many_cards_are_warned(analyzed, count, warned):
+    cards = {"type": "steps", "items": [{"title": "Abrir", "detail": "o site"}] * 2}
+
+    def fill(data):
+        for chapter in data["chapters"][:count]:
+            show(chapter["scenes"][0], 2, panel=cards)
+
+    result = script.validate_script(analyzed, short(fill))
+
+    assert result["valid"], result["errors"]
+    assert any("Cartões steps demais" in w for w in result["warnings"]) is warned
+
+
+@pytest.mark.parametrize(("last", "warned"), [("c", False), ("d", True)])
+def test_a_scene_brings_few_new_pieces(chain_id, last, warned):
+    links = [arrow(a, b) for a, b in pairwise("abcd") if b <= last]
+
+    def fill(data):
+        for chapter in data["chapters"]:
+            chapter["scenes"][0]["highlight"] = ["a"]
+        data["chapters"][0]["scenes"][0]["highlight"] = []
+        show(data["chapters"][0]["scenes"][0], len(links), arrows=links)
+
+    result = script.validate_script(chain_id, short(fill))
+
+    assert result["valid"], result["errors"]
+    assert any("peças novas" in w for w in result["warnings"]) is warned
+
+
+@pytest.mark.parametrize(("piece", "warned"), [("api", False), ("db", True)])
+def test_the_same_code_keeps_its_piece_in_both_videos(analyzed, piece, warned):
+    code = {"path": "main.py", "start_line": 1, "end_line": 2, "focus": [2]}
+    validate(analyzed, lambda d: show(first_scene(d), code=code, highlight=["api"]))
+
+    result = script.validate_script(
+        analyzed,
+        short(lambda d: show(first_scene(d), code=code, highlight=[piece])),
+    )
+
+    assert result["valid"], result["errors"]
+    found = [w for w in result["warnings"] if "mesmo código" in w]
+    assert bool(found) is warned
+    assert not found or "main.py:1 (api e db)" in found[0]

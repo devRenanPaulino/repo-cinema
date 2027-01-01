@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from repo_cinema.domain import player
+from repo_cinema.domain import player, terms
 from repo_cinema.infra import output
 from repo_cinema.services import pictures
 from repo_cinema.services.repository import Project
@@ -19,11 +19,17 @@ def save(project: Project) -> Path:
         for scene in chapter["scenes"]
         if scene["panel"] and scene["panel"]["type"] == "picture"
     }
+    analysis = project.cache.get("analysis")
+    report = project.cache.get("report", "")
+    known = analysis.glossary if analysis else []
+    # a dica da página: a análise vence, e das comuns só vão as que aparecem
+    seen = " ".join([report, *_told(videos)])
     board = {
         "name": project.name,
         "file_url": project.file_url,
-        "report": project.cache.get("report", ""),
+        "report": report,
         **project.cache.get("diagram", {}),
+        "glossary": [t.model_dump() for t in (*known, *terms.common_in(seen, known))],
         # o curto primeiro: é o que abre
         "videos": [videos[mode] for mode in ("short", "full") if mode in videos],
         "pictures": {
@@ -36,3 +42,12 @@ def save(project: Project) -> Path:
     # arquivos que versões anteriores deixavam ao lado
     output.remove(project.slug, "relatorio.md", "storyboard.json")
     return path
+
+
+def _told(videos: dict[str, dict]) -> list[str]:
+    return [
+        scene["narration"]
+        for video in videos.values()
+        for chapter in video["chapters"]
+        for scene in chapter["scenes"]
+    ]
